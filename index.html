@@ -35,21 +35,84 @@
   #status small { display: block; color: var(--muted); font-size: .85rem; margin-top: 2px; }
   select { background: #232b36; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: .9rem; }
   :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  #live { min-height: 2.6em; font-size: 1.6rem; line-height: 1.3; color: var(--accent); overflow-wrap: anywhere; }
-  #live:empty::before { content: "Konuşmaya başla, kelimeler burada canlı yazılır."; color: var(--muted); font-size: 1rem; }
-  #words { display: flex; flex-wrap: wrap; gap: 8px; min-height: 2em; }
-  .chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; background: #2a3340; border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; font-size: 1rem; }
-  .chip b { color: var(--accent); font-variant-numeric: tabular-nums; margin-left: 6px; font-weight: 600; }
-  .chip .gl { color: var(--muted); font-size: .8rem; }
-  .chip.pending { border-style: dashed; background: transparent; color: var(--accent); }
-  .chip.pending .gl { font-style: italic; }
+  #live { min-height: 1.6em; font-size: 1.15rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+  #liveTr { min-height: 2.6em; margin-top: 8px; font-size: 1.6rem; line-height: 1.3; color: var(--accent); overflow-wrap: anywhere; }
+  #liveTr:empty::before { content: "Konuşmaya başla, çevirisi burada canlı akar."; color: var(--muted); font-size: 1rem; }
   .empty { color: var(--muted); font-size: .95rem; }
   #log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   #log li { padding: 10px 12px; background: #232b36; border-radius: 8px; font-size: 1.05rem; overflow-wrap: anywhere; }
   #log li.empty { background: none; padding: 0; }
-  #log li .tr { display: block; margin-top: 4px; color: var(--accent); font-size: 1rem; }
-  #log li .tr.wait { color: var(--muted); font-style: italic; }
-  #log li .wl { display: block; margin-top: 4px; color: var(--muted); font-size: .8rem; }
+  #log li .row { display: flex; gap: 8px; align-items: flex-start; }
+  #log li .row .t { flex: 1; }
+  #log li .row.tr { margin-top: 6px; color: var(--accent); font-size: 1rem; }
+  #log li .row.tr.wait { color: var(--muted); font-style: italic; }
+  .spk { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .spk svg { width: 18px; height: 18px; fill: currentColor; }
+  .spk:active { background: var(--accent); color: var(--accent-ink); }
+  [hidden] { display: none !important; }
+  #listen, #kalip, #tutor { display: flex; flex-direction: column; gap: 18px; }
+  .tuhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  .tuphase { display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .8rem; font-weight: 600; }
+  .tufocus { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+  .tulog { display: flex; flex-direction: column; gap: 10px; max-height: 52vh; min-height: 120px; overflow-y: auto; padding: 2px; }
+  .tmsg { max-width: 92%; padding: 10px 12px; border-radius: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+  .tmsg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; font-size: 1.05rem; }
+  .tmsg.her { align-self: flex-start; background: #232b36; border-bottom-left-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
+  .tmsg.her .row { display: flex; gap: 8px; align-items: flex-start; }
+  .tmsg.her .row .t { flex: 1; }
+  .tmsg .de .t { font-size: 1.15rem; font-weight: 600; }
+  .tmsg .tr .t { font-size: 1rem; color: #cfd6e0; }
+  .tmsg .tr.mute .t { font-size: .95rem; color: var(--muted); }
+  .tmsg.wait { color: var(--muted); font-style: italic; }
+  .tuopts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; color: var(--muted); font-size: .9rem; }
+  .tuopts label { display: flex; align-items: center; gap: 6px; }
+  .tubtns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  #tuSend { flex: none; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; padding: 12px 14px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  #tuSend:disabled, #tuMic:disabled { opacity: .5; }
+  #tuErr { color: var(--danger); font-size: .95rem; margin: 10px 0 0; }
+  #tuErr:empty { display: none; }
+  details.tuprof summary { cursor: pointer; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .tuprof ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .tuprof li { background: #232b36; border-radius: 8px; padding: 10px 12px; }
+  .tuprof .nm { font-weight: 600; overflow-wrap: anywhere; }
+  .tuprof .st { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600; background: var(--line); color: var(--text); }
+  .tuprof .st.k { background: #1f2f27; color: #6fd98c; }
+  .tuprof .st.p { background: #2f2a1a; color: var(--accent); }
+  .tuprof .st.w { background: #33231f; color: var(--danger); }
+  .tuprof .sm { color: var(--muted); font-size: .85rem; margin-top: 4px; overflow-wrap: anywhere; }
+  .tuprof .empty { background: none; padding: 0; color: var(--muted); }
+  .kchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+  .kchip { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; font-size: .8rem; cursor: pointer; }
+  .kchip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .kchip.dn::before { content: "\2713 "; color: #6fd98c; }
+  .kchip.on.dn::before { color: var(--accent-ink); }
+  .kcard { background: #232b36; border-radius: 12px; padding: 14px; min-height: 150px; display: flex; flex-direction: column; gap: 8px; }
+  .kprog { color: var(--muted); font-size: .8rem; }
+  .kmain { font-size: 1.4rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .ksub { color: #cfd6e0; font-size: 1.05rem; overflow-wrap: anywhere; }
+  .kfb { font-size: .98rem; overflow-wrap: anywhere; }
+  .kfb.good { color: #6fd98c; }
+  .kfb.bad { color: var(--danger); }
+  .kfb.info { color: var(--accent); }
+  .kfb.mute { color: var(--muted); }
+  .kgen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .kgen li { border-left: 3px solid #6fd98c; padding-left: 8px; font-size: .95rem; overflow-wrap: anywhere; }
+  .kgen li small { display: block; color: var(--muted); }
+  #kErr { color: var(--danger); font-size: .95rem; margin: 10px 0 0; }
+  #kErr:empty { display: none; }
+  #kSend { flex: none; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; padding: 12px 14px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  #kSend:disabled { opacity: .5; }
+  button.main { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .compose .ibtn.big { width: 52px; height: 52px; }
+  .compose .ibtn.big svg { width: 24px; height: 24px; }
+  .tabs { display: flex; gap: 8px; }
+  .tab { flex: 1; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 1rem; cursor: pointer; }
+  .tab.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .compose { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .compose input[type=text] { flex: 1; min-width: 0; background: #232b36; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 1rem; }
+  .compose .ibtn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .compose .ibtn svg { width: 20px; height: 20px; fill: currentColor; }
+  .compose .ibtn.on { background: var(--danger); color: #fff; border-color: var(--danger); }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; }
   button.sec { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; font-size: .95rem; cursor: pointer; }
   #err { color: var(--danger); font-size: .95rem; margin: 10px 0 0; }
@@ -60,56 +123,34 @@
 <main>
   <header>
     <h1>Almanca <span>Dinleyici</span></h1>
-    <p class="sub">Duyduğu kelimeleri canlı yazar, Türkçe anlamlarını gösterir.</p>
+    <p class="sub">Duyduğunu canlı yazar, çevirisini her kelimeden sonra düzelterek gösterir.</p>
   </header>
 
+  <nav class="tabs" aria-label="Mod">
+    <button type="button" class="tab on" id="tabListen">Dinleyici</button>
+    <button type="button" class="tab" id="tabKalip">Kalıp</button>
+    <button type="button" class="tab" id="tabTutor">Eğitim</button>
+  </nav>
+
+  <div id="listen">
   <section class="panel">
     <div class="controls">
       <button id="mic" type="button" aria-label="Dinlemeyi başlat">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg>
       </button>
       <div id="status" aria-live="polite">Hazır<small>Dinlemek için mikrofona dokun.</small></div>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        <select id="mode" aria-label="Dinleme modu">
-          <option value="sr" selected>Hızlı (tarayıcı)</option>
-          <option value="whisper">Whisper (TV sesi)</option>
-        </select>
-        <select id="lang" aria-label="Dil">
-          <option value="de-DE" selected>Almanca</option>
-          <option value="">Cihaz dili</option>
-        </select>
-      </div>
+      <select id="dir" aria-label="Çeviri yönü">
+        <option value="de-tr" selected>Almanca → Türkçe</option>
+        <option value="tr-de">Türkçe → Almanca</option>
+      </select>
     </div>
     <p id="err" role="alert"></p>
   </section>
 
-  <section class="panel" id="wpanel" hidden>
-    <h2>Whisper ayarları</h2>
-    <div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <label for="model" class="empty">Model</label>
-      <select id="model">
-        <option value="Xenova/whisper-tiny">Küçük (~40 MB, hızlı)</option>
-        <option value="Xenova/whisper-base" selected>Orta (~80 MB, dengeli)</option>
-        <option value="Xenova/whisper-small">Büyük (~250 MB, en doğru, yavaş)</option>
-      </select>
-    </div>
-    <div class="row" style="display:flex;gap:10px;align-items:center;margin-top:10px">
-      <label for="gain" class="empty">Ses yükseltme</label>
-      <input id="gain" type="range" min="1" max="12" step="0.5" value="4" style="flex:1;accent-color:var(--accent)">
-      <output id="gainOut" for="gain" style="min-width:3ch;text-align:right">4x</output>
-    </div>
-    <div style="margin-top:10px;height:8px;background:#232b36;border-radius:4px;overflow:hidden;position:relative"><div id="meter" style="height:100%;width:0%;background:var(--accent)"></div><div style="position:absolute;left:7.5%;top:0;bottom:0;width:2px;background:#fff" title="algılama eşiği"></div></div>
-    <p class="empty" style="margin:8px 0 0">Çubuk beyaz çizgiyi geçince ses algılanır. Bu modda ses cihazda çözülür. İlk açılışta model indirilir, sonra hazır kalır. Yazı cümle bitince, 1-3 saniye gecikmeyle gelir.</p>
-  </section>
-
   <section class="panel">
     <h2>Şu an duyulan</h2>
-    <div id="live" aria-live="polite"></div>
-  </section>
-
-  <section class="panel">
-    <h2>Kelimeler</h2>
-    <div id="words"><span class="empty">Henüz kelime yok.</span></div>
+    <div id="live"></div>
+    <div id="liveTr" aria-live="polite"></div>
   </section>
 
   <section class="panel">
@@ -126,387 +167,404 @@
     <button class="sec" id="copy" type="button">Metni kopyala</button>
     <button class="sec" id="clear" type="button">Temizle</button>
   </div>
+  </div>
+
+  <div id="kalip" hidden>
+    <section class="panel">
+      <h2>Kalıp çalış</h2>
+      <div class="tuhead"><span class="tuphase" id="kDay">Gün 1</span><span class="tufocus" id="kInfo"></span></div>
+      <div class="kchips" id="kChips"></div>
+      <div class="kcard" id="kCard">
+        <div class="kprog" id="kProg"></div>
+        <div class="kmain" id="kMain"></div>
+        <div class="ksub" id="kSub"></div>
+        <div id="kFb"></div>
+        <ul class="kgen" id="kGen"></ul>
+      </div>
+      <p id="kErr" role="alert"></p>
+      <div class="compose">
+        <button type="button" class="ibtn big" id="kMic" aria-label="Söyleyerek cevapla">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg>
+        </button>
+        <input type="text" id="kIn" placeholder="Mikrofona dokunup söyle…" autocomplete="off" enterkeyhint="send" maxlength="300" aria-label="Almanca cevabın">
+        <button type="button" id="kSend">Gönder</button>
+      </div>
+      <div class="tubtns" id="kBtns"></div>
+      <div class="tuopts">
+        <label><input type="checkbox" id="kHands" checked> Eller serbest: mikrofon kendiliğinden açılır</label>
+        <label><input type="checkbox" id="kSpeak" checked> Almancayı sesli oku</label>
+        <label>Günlük kalıp: <select id="kPer" aria-label="Günlük kalıp sayısı"><option value="10">10 (20 gün)</option><option value="20">20 (10 gün)</option></select></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <details class="tuprof" id="kProf">
+        <summary id="kProfSum">İlerlemem</summary>
+        <ul id="kProfList"></ul>
+        <div class="tubtns"><button class="sec" id="kReset" type="button">Tüm ilerlemeyi sil</button></div>
+      </details>
+    </section>
+  </div>
+
+  <div id="tutor" hidden>
+    <section class="panel">
+      <h2>Konuşma eğitimi</h2>
+      <div class="tuhead"><span class="tuphase" id="tuPhase">Sohbet</span><span class="tufocus" id="tuFocus"></span></div>
+      <div id="tuLog" class="tulog" aria-live="polite"></div>
+      <p id="tuErr" role="alert"></p>
+      <div class="compose">
+        <button type="button" class="ibtn big" id="tuMic" aria-label="Söyleyerek cevapla">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg>
+        </button>
+        <input type="text" id="tuIn" placeholder="Mikrofona dokunup konuş…" autocomplete="off" enterkeyhint="send" maxlength="500" aria-label="Almanca cevabın">
+        <button type="button" id="tuSend">Gönder</button>
+      </div>
+      <div class="tubtns">
+        <button class="sec" id="tuHint" type="button">İpucu / bilmiyorum</button>
+        <button class="sec" id="tuRepeat" type="button">Tekrar dinle</button>
+        <button class="sec" id="tuReset" type="button">Yeni konuşma</button>
+      </div>
+      <div class="tuopts">
+        <label><input type="checkbox" id="tuHands" checked> Eller serbest: Lena bitince mikrofon kendiliğinden açılır</label>
+        <label><input type="checkbox" id="tuAuto" checked> Sustuğunda cevabı otomatik gönder</label>
+        <label><input type="checkbox" id="tuSpeak" checked> Lena sesli konuşsun</label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <details class="tuprof" id="tuProf">
+        <summary id="tuProfSum">Öğrenme profilim</summary>
+        <ul id="tuProfList"></ul>
+        <div class="tubtns"><button class="sec" id="tuProfReset" type="button">Profili sil</button></div>
+      </details>
+    </section>
+  </div>
 </main>
 
 <script>
 (function () {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var $ = function (id) { return document.getElementById(id); };
-  var mic = $("mic"), statusEl = $("status"), errEl = $("err"), liveEl = $("live");
-  var wordsEl = $("words"), logEl = $("log"), langEl = $("lang");
-  var WORD_RE = /[\p{L}][\p{L}'’-]*/gu;
+  var mic = $("mic"), statusEl = $("status"), errEl = $("err"), liveEl = $("live"), liveTrEl = $("liveTr");
+  var logEl = $("log"), dirEl = $("dir"), dbgEl = $("dbg");
 
-  var rec = null, wantListen = false, interimWords = [];
-  var phrases = [];
-  var counts = new Map();            // küçük harf -> {text, n}
-  var glossCache = new Map();        // küçük harf -> Türkçe anlam
-  var glossQueue = new Set(), sentQueue = [];
+  var COMMIT_MS = 1800;    // metin bu kadar süre değişmezse o kısmı cümle say
+  var MAX_CHUNK = 25;      // bu kadar kelime birikince beklemeden cümle say
+  var LIVE_DEBOUNCE = 250; // canlı çeviri istekleri arasındaki en kısa bekleme
+
+  var rec = null, wantListen = false, phrases = [], sentQueue = [];
   var busy = false, backoffUntil = 0, pumpTimer = null, transError = "";
+  var committed = {}, pending = {}, commitTimer = null, holdTimer = null;
+  var lastStart = 0, wakeLock = null, dbgLines = [];
+  // Canlı çeviri durumu
+  var liveTarget = "", liveTr = "", liveTrFor = "", liveBusy = false, liveTimer = null;
 
   function setStatus(main, sub) {
     statusEl.textContent = main;
     if (sub) { var s = document.createElement("small"); s.textContent = sub; statusEl.appendChild(s); }
   }
-  var dbgEl = $("dbg"), dbgLines = [];
   function dbg(m) {
     dbgLines.push(new Date().toLocaleTimeString("tr-TR") + "  " + m);
     if (dbgLines.length > 14) dbgLines.shift();
     dbgEl.textContent = dbgLines.join("\n");
   }
   function setError(msg) { errEl.textContent = msg || ""; }
+  var curTab = "listen";
+  // Hata mesajını o an görünen sekmede göster.
+  function tabError(msg) {
+    if (curTab === "kalip") $("kErr").textContent = msg;
+    else if (curTab === "tutor") $("tuErr").textContent = msg;
+    else setError(msg);
+  }
   function str(v, max) { return typeof v === "string" ? v.slice(0, max || 80) : ""; }
-  function gloss(w) { return glossCache.get(w.toLowerCase()) || ""; }
 
   if (!SR) {
     mic.disabled = true;
-    setStatus("Desteklenmiyor", "Bu tarayıcı konuşma tanımayı desteklemiyor. Chrome veya Safari kullan.");
+    setStatus("Desteklenmiyor", "Bu tarayıcı konuşma tanımayı desteklemiyor. Android'de Chrome kullan.");
     return;
   }
 
   /* ---------- Çeviri (sunucu: /api/translate) ---------- */
-  function api(body) {
+  function translate(text, partial, dir) {
     return fetch("/api/translate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
+      body: JSON.stringify({ mode: "sentence", text: text, partial: !!partial, dir: dir || dirEl.value })
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok) { var e = new Error(j.error || "http_" + r.status); e.status = r.status; e.code = j.error; throw e; }
-        return j;
+        if (transError) { transError = ""; setError(""); }
+        return str(j.translation, 400);
       });
     });
-  }
-
-  function schedulePump(ms) { clearTimeout(pumpTimer); pumpTimer = setTimeout(pump, ms); }
-
-  function queueWords(words) {
-    var added = false;
-    words.forEach(function (w) { var k = w.toLowerCase(); if (!glossCache.has(k)) { glossQueue.add(k); added = true; } });
-    if (added) schedulePump(700);
   }
 
   function onTransError(e) {
-    if (e.status === 429) { backoffUntil = Date.now() + 20000; transError = "Çeviri yavaşlatıldı, birkaç saniye bekleniyor."; schedulePump(20000); }
+    if (e.status === 429) { backoffUntil = Date.now() + 15000; transError = "Çeviri yavaşlatıldı, birkaç saniye bekleniyor."; }
     else if (e.code === "no_key") transError = "Sunucuda DEEPSEEK_API_KEY tanımlı değil. Vercel ortam değişkenlerine ekleyip yeniden deploy et.";
     else if (e.code === "upstream") transError = "DeepSeek isteği reddetti. API anahtarını ve bakiyeni kontrol et.";
     else transError = "Çeviri alınamadı.";
+    setError(transError);
   }
 
-  function doWords() {
-    var batch = Array.from(glossQueue).slice(0, 25);
-    batch.forEach(function (k) { glossQueue.delete(k); });
-    return api({ mode: "words", words: batch }).then(function (r) {
-      var m = (r && typeof r.meanings === "object" && r.meanings) || {};
-      var lower = {};
-      Object.keys(m).forEach(function (k) { lower[k.toLowerCase()] = m[k]; });
-      batch.forEach(function (k) { glossCache.set(k, str(lower[k], 40) || "?"); });
-    });
+  /* ---------- Canlı çeviri: en yeni metin kazanır ---------- */
+  // Aynı anda tek istek uçar; dönünce metin değiştiyse hemen en yenisi gönderilir.
+  function wantLive(text) {
+    liveTarget = text;
+    if (!text) return;
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(runLive, LIVE_DEBOUNCE);
   }
 
-  function doSentence(ph) {
-    return api({ mode: "sentence", text: ph.text }).then(function (r) {
-      ph.tr = str(r && r.translation, 400) || "?";
-      ph.words = [];
-      ((r && Array.isArray(r.words)) ? r.words : []).slice(0, 60).forEach(function (w) {
-        var de = str(w && w.de, 40), tr = str(w && w.tr, 40);
-        if (de && tr) { ph.words.push({ de: de, tr: tr }); glossCache.set(de.toLowerCase(), tr); } // cümleye uygun anlam öncekinin yerini alır
-      });
+  function runLive() {
+    if (liveBusy || !liveTarget || liveTarget === liveTrFor) return;
+    if (Date.now() < backoffUntil) { liveTimer = setTimeout(runLive, backoffUntil - Date.now() + 50); return; }
+    var text = liveTarget;
+    liveBusy = true;
+    translate(text, true).then(function (tr) {
+      if (!tr) return;
+      liveTrFor = text; liveTr = tr;
+      if (liveTarget) liveTrEl.textContent = tr;
+    }).catch(onTransError).then(function () {
+      liveBusy = false;
+      if (liveTarget && liveTarget !== liveTrFor) { clearTimeout(liveTimer); liveTimer = setTimeout(runLive, 0); }
     });
-  }
-
-  function pump() {
-    if (busy || Date.now() < backoffUntil) return;
-    var job;
-    if (sentQueue.length) job = sentQueue.shift();
-    else if (glossQueue.size) job = "words";
-    else return;
-    busy = true; transError = "";
-    (job === "words" ? doWords() : doSentence(job)).catch(function (e) {
-      if (job !== "words") job.tr = "(çevrilemedi)";
-      onTransError(e);
-    }).then(function () {
-      busy = false;
-      render();
-      if ((sentQueue.length || glossQueue.size) && Date.now() >= backoffUntil && !transError) schedulePump(300);
-    });
-  }
-
-  /* ---------- Ekran ---------- */
-  function render() {
-    wordsEl.textContent = "";
-    interimWords.forEach(function (w) {
-      var c = document.createElement("span"); c.className = "chip pending";
-      var t = document.createElement("span"); t.textContent = w; c.appendChild(t);
-      var g = document.createElement("span"); g.className = "gl"; g.textContent = gloss(w) || "…"; c.appendChild(g);
-      wordsEl.appendChild(c);
-    });
-    if (!counts.size && !interimWords.length) {
-      var e = document.createElement("span"); e.className = "empty"; e.textContent = "Henüz kelime yok."; wordsEl.appendChild(e);
-    } else {
-      Array.from(counts.values()).sort(function (a, b) { return b.n - a.n || a.text.localeCompare(b.text, "de"); })
-        .forEach(function (w) {
-          var c = document.createElement("span"); c.className = "chip";
-          var top = document.createElement("span"); top.textContent = w.text;
-          var b = document.createElement("b"); b.textContent = w.n; top.appendChild(b); c.appendChild(top);
-          var gl = gloss(w.text);
-          if (gl) { var g = document.createElement("span"); g.className = "gl"; g.textContent = gl; c.appendChild(g); }
-          wordsEl.appendChild(c);
-        });
-    }
-    if (transError) setError(transError);
-    logEl.textContent = "";
-    if (!phrases.length) {
-      var li0 = document.createElement("li"); li0.className = "empty"; li0.textContent = "Henüz cümle yok."; logEl.appendChild(li0);
-    } else {
-      phrases.slice().reverse().forEach(function (p) {
-        var li = document.createElement("li"); li.textContent = p.text;
-        var tr = document.createElement("span"); tr.className = "tr" + (p.tr ? "" : " wait");
-        tr.textContent = p.tr || "çevriliyor…"; li.appendChild(tr);
-        if (p.words && p.words.length) {
-          var wl = document.createElement("span"); wl.className = "wl";
-          wl.textContent = p.words.map(function (w) { return w.de + " = " + w.tr; }).join(" · "); li.appendChild(wl);
-        }
-        logEl.appendChild(li);
-      });
-    }
   }
 
   function setLive(t) {
     liveEl.textContent = t;
-    interimWords = t.match(WORD_RE) || [];
-    render();
-    if (interimWords.length) queueWords(interimWords);
+    wantLive(t);
+  }
+
+  function clearLive() {
+    liveEl.textContent = ""; liveTrEl.textContent = "";
+    liveTarget = ""; liveTr = ""; liveTrFor = "";
+  }
+
+  function holdLive() {
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(clearLive, 3000);
+  }
+
+  /* ---------- Biten cümleler ---------- */
+  function schedulePump(ms) { clearTimeout(pumpTimer); pumpTimer = setTimeout(pump, ms); }
+
+  function pump() {
+    if (busy) return;
+    if (Date.now() < backoffUntil) { schedulePump(backoffUntil - Date.now() + 50); return; }
+    var ph = sentQueue.shift();
+    if (!ph) return;
+    busy = true;
+    var v = ph.ver;
+    translate(ph.text, false, ph.dir).then(function (tr) {
+      if (v === ph.ver) ph.tr = tr || "?";                       // metin bu arada değişmediyse
+      else if (sentQueue.indexOf(ph) < 0) sentQueue.push(ph);    // değiştiyse yeniden çevir
+    })
+      .catch(function (e) { if (v === ph.ver) ph.tr = "(çevrilemedi)"; onTransError(e); })
+      .then(function () {
+        busy = false; render();
+        if (sentQueue.length) schedulePump(0);
+      });
+  }
+
+  /* ---------- Seslendirme (telefonun kendi ses motoru) ---------- */
+  var TTS = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
+  var ttsPause = false, ttsId = 0;
+  var SPK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6L7 10H3Zm13.5 2a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 16.5 12ZM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54Z"/></svg>';
+
+  function endSpeak(id) {
+    if (id !== ttsId) return;            // araya yeni seslendirme girdiyse karışma
+    if (ttsPause) { ttsPause = false; setTimeout(resumeListening, 300); }
+  }
+
+  // Seslendirirken mikrofon kapanır; yoksa telefon kendi sesini duyup yazıya çevirir.
+  function speak(text, lang) {
+    if (!TTS || !text) return;
+    var id = ++ttsId;
+    try { TTS.cancel(); } catch (e) { /* yoksay */ }
+    if (wantListen && !ttsPause) {
+      ttsPause = true;
+      try { rec.stop(); } catch (e) { /* yoksay */ }
+    }
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = lang; u.rate = 0.95;
+    u.onend = function () { endSpeak(id); };
+    u.onerror = function (ev) {
+      var er = ev && ev.error;
+      if (id === ttsId && er && er !== "canceled" && er !== "interrupted") {
+        dbg("seslendirme hatası: " + er);
+        if (er === "language-unavailable" || er === "voice-unavailable") {
+          tabError("Bu telefonda " + (lang.indexOf("de") === 0 ? "Almanca" : "Türkçe") + " ses yok. Telefon ayarlarından metin okuma (TTS) diline ekle.");
+        }
+      }
+      endSpeak(id);
+    };
+    try { TTS.speak(u); } catch (e) { dbg("seslendirme başlatılamadı"); endSpeak(id); }
+  }
+
+  function row(text, lang, cls, noBtn) {
+    var d = document.createElement("div"); d.className = "row" + (cls ? " " + cls : "");
+    var t = document.createElement("span"); t.className = "t"; t.textContent = text; d.appendChild(t);
+    if (TTS && !noBtn) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "spk";
+      b.setAttribute("aria-label", (lang.indexOf("de") === 0 ? "Almanca" : "Türkçe") + " seslendir");
+      b.innerHTML = SPK_ICON;
+      b.addEventListener("click", function () { speak(text, lang); });
+      d.appendChild(b);
+    }
+    return d;
+  }
+
+  function render() {
+    logEl.textContent = "";
+    if (!phrases.length) {
+      var li0 = document.createElement("li"); li0.className = "empty"; li0.textContent = "Henüz cümle yok."; logEl.appendChild(li0);
+      return;
+    }
+    phrases.slice().reverse().forEach(function (p) {
+      var srcLang = p.dir === "tr-de" ? "tr-TR" : "de-DE";
+      var dstLang = p.dir === "tr-de" ? "de-DE" : "tr-TR";
+      var li = document.createElement("li");
+      li.appendChild(row(p.text, srcLang, "", false));
+      li.appendChild(row(p.tr || "çevriliyor…", dstLang, "tr" + (p.tr ? "" : " wait"), !p.tr));
+      logEl.appendChild(li);
+    });
+  }
+
+  /* ---------- Tekrar temizliği (Android Chrome sonu tekrarlıyor) ---------- */
+  function nw(w) { return w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); }
+
+  // Art arda aynı 2+ kelimelik blok iki kez geliyorsa ("kötü hissediyorum kötü hissediyorum") teke indir.
+  function collapseRepeats(tokens) {
+    var out = tokens.slice();
+    for (var len = 8; len >= 2; len--) {
+      var i = 0;
+      while (i + 2 * len <= out.length) {
+        var same = true, any = false;
+        for (var k = 0; k < len; k++) {
+          var a = nw(out[i + k]), b = nw(out[i + len + k]);
+          if (a !== b) { same = false; break; }
+          if (a) any = true;
+        }
+        if (same && any) out.splice(i + len, len); else i++;
+      }
+    }
+    return out;
+  }
+
+  // Yeni parça öncekinin sonunun tekrarıysa at; başı öncekinin sonuyla çakışıyorsa çakışanı kes.
+  function trimOverlap(text, lastText) {
+    var nt = text.split(/\s+/).filter(Boolean), nl = lastText.split(/\s+/).filter(Boolean);
+    var a = nt.map(nw), b = nl.map(nw);
+    for (var k = Math.min(a.length, b.length); k >= 1; k--) {
+      var ok = true;
+      for (var j = 0; j < k; j++) if (a[j] !== b[b.length - k + j]) { ok = false; break; }
+      if (ok && (k >= 2 || k === a.length)) return nt.slice(k).join(" ");
+    }
+    return text;
   }
 
   function addPhrase(text) {
-    var ph = { text: text, tr: "", words: [] };
+    var now = Date.now();
+    text = collapseRepeats(text.split(/\s+/).filter(Boolean)).join(" ");
+    // Aynı cümle kısa sürede tekrar gelirse (Android çift sonuç hatası) atla.
+    for (var i = phrases.length - 1; i >= 0 && i >= phrases.length - 3; i--) {
+      if (phrases[i].text === text && now - phrases[i].at < 10000) return;
+    }
+    // Önceki cümlenin sonunun tekrarıysa ("... Laflar var" + "Laflar var") ekleme.
+    var prev = phrases[phrases.length - 1];
+    if (prev && prev.dir === dirEl.value && now - prev.at < 15000) {
+      text = trimOverlap(text, prev.text);
+      if (!text || !/\p{L}/u.test(text)) return;
+    }
+    // Çok kısa parça ("du dich heute") öncekinin devamıdır: birleştirip yeniden çevir.
+    var last = phrases[phrases.length - 1];
+    if (last && last.dir === dirEl.value && now - last.at < 5000 && last.text.length + text.length < 300 &&
+        (text.split(/\s+/).length < 4 || last.text.split(/\s+/).length < 4)) {
+      last.text = collapseRepeats((last.text + " " + text).split(/\s+/).filter(Boolean)).join(" ");
+      last.at = now; last.ver++; last.tr = "";
+      if (sentQueue.indexOf(last) < 0) sentQueue.push(last);
+      render(); schedulePump(0);
+      return;
+    }
+    var ph = { text: text, tr: "", at: now, ver: 0, dir: dirEl.value };
     phrases.push(ph);
-    (text.match(WORD_RE) || []).forEach(function (w) {
-      var k = w.toLowerCase(), e = counts.get(k);
-      if (e) e.n++; else counts.set(k, { text: w, n: 1 });
-    });
-    sentQueue.push(ph);
+    // Canlı çeviri zaten bu metni çevirdiyse tekrar istek atma.
+    if (liveTrFor === text && liveTr) ph.tr = liveTr; else sentQueue.push(ph);
     render();
-    schedulePump(100);
+    if (sentQueue.length) schedulePump(0);
   }
 
-  /* ---------- Whisper modu (cihazda ses tanıma) ---------- */
-  var modeEl = $("mode"), wpanel = $("wpanel"), gainEl = $("gain"), gainOut = $("gainOut"), meterEl = $("meter"), modelEl = $("model");
-  var worker = null, readyModel = "", loadWaiter = null, runWaiter = null, asrBusy = false, segQueue = [];
-  var wCtx = null, wStream = null, wSrc = null, wGainNode = null, wProc = null, wActive = false;
-  var seg = [], pre = [], speaking = false, silentSec = 0, segSec = 0;
-  var VOICE_RMS = 0.015, SILENCE_END = 0.8, SEG_MAX = 8, SEG_MIN = 0.5;
-  var HALLUC = /(amara\.org|untertitel|vielen dank (fürs|für das) zuschauen|copyright)/i;
-
-  // Model ayrı bir işçide (Web Worker) çalışır; böylece sayfa donmaz ve ses kaçmaz.
-  var WORKER_SRC = `
-import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5";
-let asr = null, name = "";
-self.onmessage = async (e) => {
-  const m = e.data;
-  try {
-    if (m.type === "load") {
-      if (!asr || name !== m.model) {
-        asr = await pipeline("automatic-speech-recognition", m.model, {
-          device: "wasm", dtype: "q8",
-          progress_callback: (p) => self.postMessage({ type: "progress", status: p.status, progress: p.progress, file: p.file })
-        });
-        name = m.model;
-      }
-      self.postMessage({ type: "ready", model: name });
-    } else if (m.type === "run") {
-      const out = await asr(m.audio, { language: "german", task: "transcribe", chunk_length_s: 30 });
-      self.postMessage({ type: "result", text: (out && out.text) || "" });
-    }
-  } catch (err) {
-    self.postMessage({ type: "error", kind: m.type, message: String((err && err.message) || err) });
-  }
-};
-`;
-
-  function ensureWorker() {
-    if (worker) return worker;
-    var url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
-    worker = new Worker(url, { type: "module" });
-    worker.onmessage = function (e) {
-      var m = e.data;
-      if (m.type === "progress") {
-        if (m.status === "progress" && typeof m.progress === "number") setStatus("Model yükleniyor… %" + Math.round(m.progress), m.file || "");
-      } else if (m.type === "ready") {
-        readyModel = m.model; dbg("model hazır: " + m.model);
-        if (loadWaiter) { loadWaiter.resolve(); loadWaiter = null; }
-      } else if (m.type === "result") {
-        if (runWaiter) { runWaiter.resolve(m.text); runWaiter = null; }
-      } else if (m.type === "error") {
-        var err = new Error(m.message);
-        if (m.kind === "load" && loadWaiter) { loadWaiter.reject(err); loadWaiter = null; }
-        else if (runWaiter) { runWaiter.reject(err); runWaiter = null; }
-      }
-    };
-    worker.onerror = function (e) {
-      var msg = (e && e.message) || "işçi başlatılamadı";
-      dbg("işçi hatası: " + msg);
-      var err = new Error(msg);
-      if (loadWaiter) { loadWaiter.reject(err); loadWaiter = null; }
-      if (runWaiter) { runWaiter.reject(err); runWaiter = null; }
-      worker = null; readyModel = "";
-    };
-    return worker;
+  /* ---------- Erken gönderme: Chrome'un "kesin" sonucunu beklemeden ---------- */
+  // committed[i]: i. sonucun kaç kelimesi cümle listesine alındı.
+  function commit(idx, tokens, upto, isFinal) {
+    var n = committed[idx] || 0;
+    if (upto <= n) return;
+    var rest = tokens.slice(n, upto);
+    committed[idx] = upto;
+    if (isFinal && n > 0 && rest.length < 2) return; // tek kelimelik artığı ayrı cümle yapma
+    var s = rest.join(" ");
+    if (s.length > 1 && /\p{L}/u.test(s)) addPhrase(s);
   }
 
-  function loadAsr() {
-    var name = modelEl.value;
-    if (readyModel === name) return Promise.resolve();
-    setStatus("Model yükleniyor…", "İlk seferde indirme biraz sürer.");
-    var w = ensureWorker();
-    return new Promise(function (resolve, reject) {
-      loadWaiter = { resolve: resolve, reject: reject };
-      w.postMessage({ type: "load", model: name });
-    });
+  function commitPending() {
+    clearTimeout(commitTimer);
+    var any = Object.keys(pending).length > 0;
+    Object.keys(pending).forEach(function (k) { commit(+k, pending[k], pending[k].length); });
+    pending = {};
+    if (any) holdLive();
   }
 
-  function resample16k(f32, rate) {
-    if (rate === 16000) return f32;
-    var ratio = rate / 16000, n = Math.floor(f32.length / ratio), out = new Float32Array(n);
-    for (var i = 0; i < n; i++) {
-      var pos = i * ratio, i0 = Math.floor(pos), i1 = Math.min(i0 + 1, f32.length - 1), fr = pos - i0;
-      out[i] = f32[i0] * (1 - fr) + f32[i1] * fr;
-    }
-    return out;
+  /* ---------- Ekranı açık tut (kilitlenince mikrofon durur) ---------- */
+  function lockScreen() {
+    if (!navigator.wakeLock || !wantListen || wakeLock) return;
+    navigator.wakeLock.request("screen").then(function (l) {
+      wakeLock = l;
+      l.addEventListener("release", function () { if (wakeLock === l) wakeLock = null; });
+    }, function () { /* izin verilmezse sorun değil */ });
   }
-
-  function concat(frames) {
-    var n = 0; frames.forEach(function (f) { n += f.length; });
-    var out = new Float32Array(n), o = 0;
-    frames.forEach(function (f) { out.set(f, o); o += f.length; });
-    return out;
+  function unlockScreen() {
+    if (wakeLock) { try { wakeLock.release(); } catch (e) { /* yoksay */ } wakeLock = null; }
   }
-
-  function runSegQueue() {
-    if (asrBusy || !segQueue.length || !readyModel || !worker) return;
-    asrBusy = true;
-    var audio = segQueue.shift();
-    if (wActive) setStatus("Çözümleniyor…", "Whisper (cihazda)");
-    new Promise(function (resolve, reject) {
-      runWaiter = { resolve: resolve, reject: reject };
-      worker.postMessage({ type: "run", audio: audio }, [audio.buffer]);
-    }).then(function (text) {
-      text = (text || "").trim();
-      dbg("metin: " + (text || "(boş)"));
-      if (text.length > 1 && !HALLUC.test(text) && /\p{L}/u.test(text)) addPhrase(text);
-    }).catch(function (e) { dbg("çözüm hatası: " + (e && e.message)); })
-      .then(function () {
-        asrBusy = false;
-        if (wActive) setStatus("Dinliyorum…", "Whisper (cihazda)");
-        runSegQueue();
-      });
-  }
-
-  function finalizeSeg() {
-    var voiced = segSec - silentSec;
-    var frames = seg; seg = []; speaking = false; silentSec = 0; segSec = 0; pre = [];
-    if (voiced < SEG_MIN) return;
-    var audio = resample16k(concat(frames), wCtx.sampleRate);
-    dbg("segment " + (audio.length / 16000).toFixed(1) + " sn");
-    if (segQueue.length >= 4) { segQueue.shift(); dbg("kuyruk dolu, eski segment atlandı"); }
-    segQueue.push(audio);
-    runSegQueue();
-  }
-
-  function onFrame(input) {
-    var f = new Float32Array(input.length), sum = 0;
-    for (var i = 0; i < input.length; i++) {
-      var v = Math.max(-1, Math.min(1, input[i]));
-      f[i] = v; sum += v * v;
-    }
-    var rms = Math.sqrt(sum / input.length), sec = input.length / wCtx.sampleRate;
-    meterEl.style.width = Math.min(100, rms / 0.2 * 100) + "%";
-    if (rms >= VOICE_RMS) {
-      if (!speaking) { speaking = true; seg = pre.slice(); segSec = pre.length * sec; dbg("ses algılandı"); }
-      seg.push(f); segSec += sec; silentSec = 0;
-    } else if (speaking) {
-      seg.push(f); segSec += sec; silentSec += sec;
-    } else {
-      pre.push(f); if (pre.length > 2) pre.shift();
-    }
-    if (speaking && (silentSec >= SILENCE_END || segSec >= SEG_MAX)) finalizeSeg();
-  }
-
-  function whisperStart() {
-    setError(""); wActive = true;
-    mic.classList.add("on"); mic.setAttribute("aria-label", "Dinlemeyi durdur");
-    var AC = window.AudioContext || window.webkitAudioContext;
-    try { wCtx = new AC({ sampleRate: 16000 }); } catch (e) { wCtx = new AC(); }
-    try { wCtx.resume(); } catch (e) { /* devam */ }
-    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }).then(function (stream) {
-      if (!wActive) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-      wStream = stream;
-      wSrc = wCtx.createMediaStreamSource(stream);
-      wGainNode = wCtx.createGain(); wGainNode.gain.value = parseFloat(gainEl.value);
-      wProc = wCtx.createScriptProcessor(4096, 1, 1);
-      wProc.onaudioprocess = function (e) { onFrame(e.inputBuffer.getChannelData(0)); };
-      wSrc.connect(wGainNode); wGainNode.connect(wProc); wProc.connect(wCtx.destination);
-      dbg("mikrofon açıldı, örnekleme " + wCtx.sampleRate + " Hz");
-      // Model arka planda yüklenirken mikrofon ve seviye çubuğu zaten çalışır.
-      return loadAsr().then(function () {
-        if (!wActive) return;
-        setStatus("Dinliyorum…", "Whisper (cihazda)");
-        runSegQueue();
-      });
-    }).catch(function (e) {
-      dbg("whisper hata: " + (e && (e.name || e.message)));
-      setError(e && e.name === "NotAllowedError" ? "Mikrofon izni verilmedi." : "Başlatılamadı: " + ((e && e.message) || e));
-      whisperStop();
-    });
-  }
-
-  function whisperStop() {
-    var was = wActive; wActive = false;
-    if (speaking) { try { finalizeSeg(); } catch (e) { /* yoksay */ } }
-    try { if (wProc) { wProc.onaudioprocess = null; wProc.disconnect(); } } catch (e) { /* yoksay */ }
-    try { if (wSrc) wSrc.disconnect(); } catch (e) { /* yoksay */ }
-    try { if (wGainNode) wGainNode.disconnect(); } catch (e) { /* yoksay */ }
-    if (wStream) wStream.getTracks().forEach(function (t) { t.stop(); });
-    try { if (wCtx) wCtx.close(); } catch (e) { /* yoksay */ }
-    wStream = wSrc = wGainNode = wProc = wCtx = null;
-    meterEl.style.width = "0%";
-    mic.classList.remove("on"); mic.setAttribute("aria-label", "Dinlemeyi başlat");
-    if (was) setStatus("Durdu", "Tekrar dinlemek için mikrofona dokun.");
-  }
-
-  gainEl.addEventListener("input", function () {
-    gainOut.textContent = gainEl.value + "x";
-    if (wGainNode) wGainNode.gain.value = parseFloat(gainEl.value);
-  });
-
-  modeEl.addEventListener("change", function () {
-    if (wantListen) { wantListen = false; try { rec.stop(); } catch (e) { /* yoksay */ } }
-    if (wActive) whisperStop();
-    wpanel.hidden = modeEl.value !== "whisper";
-    setError("");
-    setStatus("Hazır", modeEl.value === "whisper" ? "Whisper: dokununca model yüklenir, sonra dinler." : "Dinlemek için mikrofona dokun.");
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && wantListen) lockScreen();
   });
 
   /* ---------- Konuşma tanıma ---------- */
   function build() {
     var r = new SR();
-    if (langEl.value) r.lang = langEl.value;
+    r.lang = dirEl.value === "tr-de" ? "tr-TR" : "de-DE";
     r.continuous = true;
     r.interimResults = true;
     r.maxAlternatives = 1;
     r.onaudiostart = function () { dbg("mikrofon açıldı"); };
-    r.onsoundstart = function () { dbg("ses algılandı"); };
     r.onspeechstart = function () { dbg("konuşma algılandı"); };
-    r.onspeechend = function () { dbg("konuşma bitti"); };
-    r.onnomatch = function () { dbg("eşleşme yok"); };
-    r.onstart = function () { dbg("dinleme başladı");  setStatus("Dinliyorum…", langEl.value ? "Almanca" : "Cihaz dili"); };
+    r.onstart = function () { setStatus("Dinliyorum…", dirEl.value === "tr-de" ? "Türkçe dinleniyor" : "Almanca dinleniyor"); };
     r.onresult = function (ev) {
-      var interim = "";
+      var tail = "", fin = "";
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         var res = ev.results[i], t = res[0].transcript.trim();
-        if (res.isFinal) { dbg("kesin sonuç: " + t); if (t) addPhrase(t); } else interim += t + " ";
+        var tokens = t.split(/\s+/).filter(Boolean);
+        if (res.isFinal) {
+          fin += collapseRepeats(tokens).join(" ") + " ";
+          commit(i, tokens, tokens.length, true);
+          delete pending[i];
+        } else {
+          pending[i] = tokens;
+          // Uzun cümlede son 2 kelime henüz oynak, onları hariç tutup cümle listesine al.
+          if (tokens.length - (committed[i] || 0) >= MAX_CHUNK) commit(i, tokens, tokens.length - 2);
+          tail += collapseRepeats(tokens.slice(committed[i] || 0)).join(" ") + " ";
+        }
       }
-      setLive(interim.trim());
+      clearTimeout(holdTimer); clearTimeout(commitTimer);
+      tail = tail.trim();
+      if (tail) {
+        setLive(tail);                       // henüz listeye alınmamış kısım canlı çevrilir
+        commitTimer = setTimeout(commitPending, COMMIT_MS);
+      } else {
+        if (!liveEl.textContent && fin.trim()) setLive(fin.trim());
+        holdLive();
+      }
     };
     r.onerror = function (ev) {
       dbg("hata: " + ev.error);
@@ -516,42 +574,80 @@ self.onmessage = async (e) => {
         setError("Mikrofon izni verilmedi. Adres çubuğundaki izin ayarından mikrofona izin ver ve tekrar dene.");
       } else if (ev.error === "network") {
         setError("Ağ hatası. Tanıma için internet bağlantısı gerekir.");
+      } else if (ev.error === "audio-capture") {
+        setError("Mikrofon bulunamadı veya başka uygulama kullanıyor.");
       } else if (ev.error === "language-not-supported") {
         wantListen = false;
-        setError("Bu cihaz Almanca tanımayı desteklemiyor. Dil menüsünden Cihaz dilini seç ya da cihaza Almanca ses tanıma dilini ekle.");
+        setError("Bu cihaz " + (dirEl.value === "tr-de" ? "Türkçe" : "Almanca") + " ses tanımayı desteklemiyor. Telefon ayarlarından o dilin ses tanımasını ekle.");
       } else {
         setError("Hata: " + ev.error);
       }
     };
     r.onend = function () {
-      setLive("");
-      dbg("dinleme bitti" + (wantListen ? ", yeniden başlıyor" : ""));
-      if (wantListen) { setTimeout(function () { if (wantListen) { try { r.start(); } catch (e) { dbg("yeniden başlatılamadı: " + e.message); } } }, 250); }
-      else { mic.classList.remove("on"); mic.setAttribute("aria-label", "Dinlemeyi başlat"); setStatus("Durdu", "Tekrar dinlemek için mikrofona dokun."); }
+      if (r !== rec) return;          // eski oturumun gecikmiş bitişi
+      commitPending();
+      committed = {}; pending = {};   // yeni oturumda sonuç numaraları sıfırlanır
+      dbg("dinleme bitti" + (wantListen ? ", hemen yeniden başlıyor" : ""));
+      if (!wantListen) { uiStopped(); return; }
+      if (ttsPause) { setStatus("Seslendiriyor…", "Bitince dinleme devam eder."); return; }
+      // Chrome oturumu sessizlikte ve yaklaşık dakikada bir kendiliğinden bitirir: hemen yeniden aç.
+      // Oturum 1 sn'den kısa sürdüyse (art arda hata) biraz bekle.
+      var gap = Date.now() - lastStart < 1000 ? 700 : 30;
+      (function again(n) {
+        setTimeout(function () {
+          if (!wantListen) return;
+          try { lastStart = Date.now(); r.start(); }
+          catch (e) { dbg("yeniden başlatılamadı: " + e.message); if (n < 10) again(n + 1); }
+        }, n === 0 ? gap : 200);
+      })(0);
     };
     return r;
+  }
+
+  function uiStopped() {
+    unlockScreen();
+    mic.classList.remove("on"); mic.setAttribute("aria-label", "Dinlemeyi başlat");
+    setStatus("Durdu", "Tekrar dinlemek için mikrofona dokun.");
+  }
+
+  function resumeListening() {
+    if (!wantListen) return;
+    (function again(n) {
+      rec = build();
+      try { lastStart = Date.now(); rec.start(); }
+      catch (e) { dbg("devam ettirilemedi: " + e.message); if (n < 10) setTimeout(function () { again(n + 1); }, 200); }
+    })(0);
   }
 
   function startListening() {
     setError("");
     wantListen = true;
     rec = build();
-    try { rec.start(); mic.classList.add("on"); mic.setAttribute("aria-label", "Dinlemeyi durdur"); }
-    catch (e) { wantListen = false; setError("Başlatılamadı: " + e.message); }
+    try {
+      lastStart = Date.now();
+      rec.start();
+      mic.classList.add("on"); mic.setAttribute("aria-label", "Dinlemeyi durdur");
+      lockScreen();
+    } catch (e) { wantListen = false; setError("Başlatılamadı: " + e.message); }
   }
 
   mic.addEventListener("click", function () {
-    if (modeEl.value === "whisper") { if (wActive) whisperStop(); else whisperStart(); return; }
-    if (wantListen) { wantListen = false; rec.stop(); return; }
+    if (wantListen) {
+      wantListen = false;
+      if (ttsPause) { ttsPause = false; ttsId++; try { TTS.cancel(); } catch (e) { /* yoksay */ } uiStopped(); return; }
+      try { rec.stop(); } catch (e) { /* yoksay */ }
+      return;
+    }
     startListening();
   });
 
-  langEl.addEventListener("change", function () {
-    if (wantListen) { wantListen = false; rec.stop(); setTimeout(startListening, 400); }
+  dirEl.addEventListener("change", function () {
+    clearLive(); commitTimer && clearTimeout(commitTimer); pending = {}; committed = {};
+    if (wantListen) { wantListen = false; try { rec.stop(); } catch (e) { /* yoksay */ } setTimeout(startListening, 400); }
   });
 
   $("clear").addEventListener("click", function () {
-    phrases = []; counts.clear(); sentQueue = []; setLive("");
+    phrases = []; sentQueue = []; clearLive(); render();
   });
 
   $("copy").addEventListener("click", function () {
@@ -564,20 +660,419 @@ self.onmessage = async (e) => {
     } else done("Kopyalanamadı");
   });
 
-  // Sayfa açılınca mikrofon iznini kendiliğinden iste; izin gelirse dinlemeyi başlat.
-  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-    setStatus("İzin bekleniyor…", "Mikrofon iznini onayla.");
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-      stream.getTracks().forEach(function (t) { t.stop(); });
-      startListening();
-    }, function () {
-      setStatus("Hazır", "Mikrofon izni yok. Mikrofona dokununca tekrar sorulur.");
-      setError("Mikrofon izni verilmedi. Tarayıcı ayarlarından mikrofona izin ver.");
+  /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
+  var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
+  var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak");
+  var tuProfList = $("tuProfList"), tuProfSum = $("tuProfSum");
+  var TU_PHASES = { talk: "Sohbet", diagnose: "Küçük bir kontrol", drill: "Mini egzersiz", build: "Cümleyi büyütüyoruz", combine: "Parçaları birleştiriyoruz", "return": "Konuşmaya dönüyoruz", verify: "Pekiştirme" };
+  var TU_FREE = { talk: 1, "return": 1, verify: 1, combine: 1 };          // serbest konuşma aşamaları: kalıcılık puanı buradan artar
+  var TU_GAPS = [20 * 60000, 86400000, 3 * 86400000, 7 * 86400000, 14 * 86400000];   // 20 dk, 1, 3, 7, 14 gün
+  var tu = null, tuSkills = {}, tuResults = [];
+  var tuBusy = false, tuSeq = 0, tuAskedAt = 0;
+  var tuDict = null, tuDictOn = false, tuAcc = "", tuSilence = null, tuStopping = false, tuHeard = false, tuNoSpeech = false;
+
+  function tuFresh() { return { log: [], phase: "talk", focus: null, parent: null, target: "", memo: "", counts: { streak: 0, items: 0, hints: 0, errors: 0 } }; }
+
+  function tuSave() {
+    try {
+      localStorage.setItem("tutor.v1", JSON.stringify({
+        tu: { log: tu.log.slice(-40), phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts },
+        skills: tuSkills, results: tuResults.slice(-12),
+        opts: { hands: tuHandsEl.checked, auto: tuAutoEl.checked, speak: tuSpeakEl.checked }
+      }));
+    } catch (e) { /* yoksay */ }
+  }
+  function tuCleanSkill(o) {
+    if (!o || typeof o !== "object" || typeof o.id !== "string" || !/^[a-z0-9-]{2,40}$/.test(o.id)) return null;
+    return { id: o.id, label: str(o.label, 60) || o.id, cause: str(o.cause, 160) };
+  }
+  function tuLoad() {
+    tu = tuFresh();
+    try {
+      var j = JSON.parse(localStorage.getItem("tutor.v1") || "null");
+      if (!j) return;
+      if (j.tu) {
+        if (Array.isArray(j.tu.log)) tu.log = j.tu.log.filter(function (m) { return m && (m.r === "t" || m.r === "u"); }).slice(-40);
+        if (TU_PHASES[j.tu.phase]) tu.phase = j.tu.phase;
+        tu.focus = tuCleanSkill(j.tu.focus); tu.parent = tuCleanSkill(j.tu.parent);
+        tu.target = str(j.tu.target, 300); tu.memo = str(j.tu.memo, 400);
+        var c = j.tu.counts || {};
+        tu.counts = { streak: Number.isInteger(c.streak) ? c.streak : 0, items: Number.isInteger(c.items) ? c.items : 0, hints: Number.isInteger(c.hints) ? c.hints : 0, errors: Number.isInteger(c.errors) ? c.errors : 0 };
+      }
+      if (j.skills && typeof j.skills === "object") {
+        Object.keys(j.skills).forEach(function (id) {
+          var k = j.skills[id];
+          if (!k || typeof k !== "object" || !/^[a-z0-9-]{2,40}$/.test(id)) return;
+          var n = function (v) { return Number.isFinite(v) ? v : 0; };
+          tuSkills[id] = { id: id, label: str(k.label, 60) || id, cause: str(k.cause, 160), box: Math.max(0, Math.min(5, n(k.box))), att: n(k.att), ok: n(k.ok), unaided: n(k.unaided), errs: n(k.errs), lastErr: n(k.lastErr), lastSeen: n(k.lastSeen), due: n(k.due), ms: Array.isArray(k.ms) ? k.ms.filter(Number.isFinite).slice(-5) : [] };
+        });
+      }
+      if (Array.isArray(j.results)) tuResults = j.results.filter(function (x) { return typeof x === "boolean"; }).slice(-12);
+      if (j.opts) {
+        if (typeof j.opts.hands === "boolean") tuHandsEl.checked = j.opts.hands;
+        if (typeof j.opts.auto === "boolean") tuAutoEl.checked = j.opts.auto;
+        if (typeof j.opts.speak === "boolean") tuSpeakEl.checked = j.opts.speak;
+      }
+    } catch (e) { /* kayıt okunamazsa sıfırdan başla */ }
+  }
+
+  function tuStatus(k) {
+    if (k.box >= 3) return { t: "Kalıcı", c: "k" };
+    if (k.box >= 1) return { t: "Pekiştiriliyor", c: "p" };
+    if (k.errs > 0) return { t: "Çalışılıyor", c: "w" };
+    return { t: "Gözlemde", c: "" };
+  }
+  function tuWhen(ts) {
+    var d = ts - Date.now();
+    if (d <= 0) return "şimdi";
+    if (d < 3600000) return Math.max(1, Math.round(d / 60000)) + " dk sonra";
+    if (d < 86400000) return Math.round(d / 3600000) + " saat sonra";
+    return Math.round(d / 86400000) + " gün sonra";
+  }
+  function tuRenderProfile() {
+    var ids = Object.keys(tuSkills).filter(function (id) { return tuSkills[id].att > 0 || tuSkills[id].errs > 0; });
+    tuProfSum.textContent = "Öğrenme profilim" + (ids.length ? " (" + ids.length + ")" : "");
+    tuProfList.textContent = "";
+    if (!ids.length) { var e = document.createElement("li"); e.className = "empty"; e.textContent = "Henüz kayıt yok. Konuştukça eksiklerin burada birikir."; tuProfList.appendChild(e); return; }
+    ids.sort(function (a, b) { return tuSkills[a].box - tuSkills[b].box || tuSkills[b].lastSeen - tuSkills[a].lastSeen; });
+    ids.forEach(function (id) {
+      var k = tuSkills[id], st = tuStatus(k);
+      var li = document.createElement("li");
+      var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = k.label;
+      var chip = document.createElement("span"); chip.className = "st " + st.c; chip.textContent = st.t; nm.appendChild(chip);
+      li.appendChild(nm);
+      var sm = document.createElement("div"); sm.className = "sm";
+      var avg = k.ms.length ? Math.round(k.ms.reduce(function (a, b) { return a + b; }, 0) / k.ms.length / 100) / 10 : 0;
+      sm.textContent = "Doğru " + k.ok + "/" + k.att + " · yardımsız " + k.unaided + (avg ? " · ort. " + avg + " sn" : "") + (k.due && k.box < 5 ? " · tekrar: " + tuWhen(k.due) : "");
+      li.appendChild(sm);
+      if (k.cause) { var cs = document.createElement("div"); cs.className = "sm"; cs.textContent = k.cause; li.appendChild(cs); }
+      tuProfList.appendChild(li);
     });
   }
+
+  function tuApplySkill(u, ms, freePhase) {
+    var now = Date.now();
+    var k = tuSkills[u.id];
+    if (!k) k = tuSkills[u.id] = { id: u.id, label: u.label, cause: u.cause, box: 0, att: 0, ok: 0, unaided: 0, errs: 0, lastErr: 0, lastSeen: 0, due: 0, ms: [] };
+    if (u.label) k.label = u.label;
+    if (u.cause) k.cause = u.cause;
+    k.lastSeen = now;
+    if (u.result === "noted") return;
+    k.att++;
+    if (u.result === "error") { k.errs++; k.box = 0; k.lastErr = now; k.due = now + TU_GAPS[0]; }
+    else {
+      k.ok++;
+      if (u.result === "unaided_ok") {
+        k.unaided++;
+        // Tek doğru cevap kalıcı öğrenme sayılmaz: puan yalnızca serbest konuşmada ve tekrar zamanı gelmişse artar.
+        if (freePhase && now >= k.due) { k.box = Math.min(5, k.box + 1); k.due = now + TU_GAPS[Math.min(k.box, TU_GAPS.length - 1)]; }
+      }
+    }
+    if (ms > 0) { k.ms.push(ms); k.ms = k.ms.slice(-5); }
+  }
+
+  function tuProfileForServer() {
+    var now = Date.now();
+    return Object.keys(tuSkills).map(function (id) { return tuSkills[id]; })
+      .filter(function (k) { return k.att > 0 || k.errs > 0; })
+      .sort(function (a, b) { return ((a.due && a.due <= now) ? 0 : 1) - ((b.due && b.due <= now) ? 0 : 1) || a.box - b.box || b.lastSeen - a.lastSeen; })
+      .slice(0, 8)
+      .map(function (k) { return { id: k.id, label: k.label, cause: k.cause, box: k.box, att: k.att, ok: k.ok, unaided: k.unaided }; });
+  }
+  function tuDueIds() {
+    var now = Date.now();
+    return Object.keys(tuSkills).filter(function (id) {
+      var k = tuSkills[id];
+      return k.box < 5 && k.due > 0 && k.due <= now && (!tu.focus || tu.focus.id !== id);
+    }).slice(0, 3);
+  }
+  function tuDifficulty() {
+    var r = tuResults.slice(-8);
+    if (r.length < 4) return "same";
+    var ok = r.filter(Boolean).length / r.length;
+    return ok >= 0.85 ? "harder" : ok <= 0.4 ? "easier" : "same";
+  }
+  function tuHistory() {
+    return tu.log.slice(-10).map(function (m) {
+      if (m.r === "u") return { r: "u", x: m.hint ? "(ipucu istedi)" : m.text };
+      return { r: "t", x: (m.say || []).map(function (g) { return g.text; }).join(" | ") };
+    });
+  }
+
+  function tuError(e) {
+    if (e && e.status === 429) return "Çok hızlı gidiyoruz, birkaç saniye bekle.";
+    if (e && e.code === "no_key") return "Sunucuda DEEPSEEK_API_KEY tanımlı değil.";
+    if (e && e.code === "upstream") return "DeepSeek isteği reddetti (kod " + (e.status || "?") + "). API anahtarını ve bakiyeni kontrol et.";
+    return "Lena şu an cevap veremedi (" + ((e && (e.code || e.message)) || "bilinmeyen") + "). Aynı şeyi tekrar söyle ya da gönder.";
+  }
+  function tuPost(body) {
+    return fetch("/api/tutor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error(j.error || "http_" + r.status); e.status = j.status || r.status; e.code = j.error; throw e; }
+        return j;
+      });
+    });
+  }
+
+  function tuBusyUi() {
+    tuSendBtn.disabled = tuBusy; tuMicEl.disabled = tuBusy; tuHintBtn.disabled = tuBusy; tuResetBtn.disabled = tuBusy;
+    tuRender();
+  }
+  function tuRenderStatus() {
+    tuPhaseEl.textContent = TU_PHASES[tu.phase] || "Sohbet";
+    tuFocusEl.textContent = tu.focus ? "Odak: " + tu.focus.label : "";
+  }
+  function tuRender() {
+    tuLogEl.textContent = "";
+    tu.log.forEach(function (m) {
+      var d = document.createElement("div");
+      if (m.r === "u") { d.className = "tmsg me"; d.textContent = m.hint ? "💡 İpucu istedim" : m.text; }
+      else {
+        d.className = "tmsg her";
+        (m.say || []).forEach(function (g) {
+          var lang = g.lang === "tr" ? "tr-TR" : "de-DE";
+          d.appendChild(row(g.text, lang, (g.lang === "tr" ? "tr" : "de") + (g.speak ? "" : " mute"), false));
+        });
+      }
+      tuLogEl.appendChild(d);
+    });
+    if (tuBusy) { var w = document.createElement("div"); w.className = "tmsg her wait"; w.textContent = "Lena düşünüyor…"; tuLogEl.appendChild(w); }
+    tuRenderStatus();
+    tuLogEl.scrollTop = tuLogEl.scrollHeight;
+  }
+
+  // Lena'nın cümlelerini sırayla okur; bitince done çağrılır. Başka bir seslendirme araya girerse zincir durur.
+  function tuSpeakSegs(segs, done) {
+    var list = segs.filter(function (g) { return g.speak; });
+    if (!TTS || !tuSpeakEl.checked || !list.length) { if (done) done(); return; }
+    var id = ++ttsId;
+    try { TTS.cancel(); } catch (e) { /* yoksay */ }
+    (function next(i) {
+      if (id !== ttsId) return;
+      if (i >= list.length) { if (done) done(); return; }
+      var fired = false, g = list[i];
+      function go() { if (fired) return; fired = true; clearTimeout(guard); next(i + 1); }
+      var guard = setTimeout(go, Math.max(3000, g.text.length * 120 + 2500));   // bazı telefonlarda onend gelmez
+      var u = new SpeechSynthesisUtterance(g.text);
+      u.lang = g.lang === "tr" ? "tr-TR" : "de-DE"; u.rate = 0.95;
+      u.onend = go;
+      u.onerror = function (ev) {
+        var er = ev && ev.error;
+        if (id === ttsId && (er === "language-unavailable" || er === "voice-unavailable")) {
+          tabError("Bu telefonda " + (g.lang === "tr" ? "Türkçe" : "Almanca") + " ses yok. Telefon ayarlarından metin okuma (TTS) diline ekle.");
+        }
+        go();
+      };
+      try { TTS.speak(u); } catch (e) { go(); }
+    })(0);
+  }
+
+  function tuAfterSpeech() {
+    tuAskedAt = Date.now();
+    if (tuHandsEl.checked && curTab === "tutor" && !tuBusy && !tuDictOn) {
+      setTimeout(function () { if (curTab === "tutor" && !tuBusy && !tuDictOn) tuStartDict(); }, 350);   // kendi sesini duymasın
+    }
+  }
+
+  function tuApply(j, ms, phaseBefore) {
+    var ev = j.eval || {}, c = tu.counts;
+    var n = { streak: c.streak, items: c.items, hints: c.hints, errors: c.errors };
+    if (ev.verdict === "correct" || ev.verdict === "error") {
+      n.items++;
+      if (ev.verdict === "correct" && ev.unaided) n.streak++;
+      else if (ev.verdict === "error") { n.streak = 0; n.errors++; }
+      tuResults.push(ev.verdict === "correct"); tuResults = tuResults.slice(-12);
+    }
+    if (ev.hint_level > 0) n.hints++;
+    var fsame = (j.focus ? j.focus.id : "") === (tu.focus ? tu.focus.id : "");
+    if (j.phase !== tu.phase || !fsame) n = { streak: 0, items: 0, hints: 0, errors: 0 };
+    (j.skills || []).forEach(function (u) { tuApplySkill(u, ms, !!TU_FREE[phaseBefore]); });
+    tu.counts = n;
+    tu.phase = j.phase; tu.focus = j.focus || null; tu.parent = j.parent || null;
+    tu.target = j.target || ""; tu.memo = j.memo || "";
+    tu.log.push({ r: "t", say: j.say });
+    tu.log = tu.log.slice(-40);
+  }
+
+  function tuTurn(text, kind) {
+    if (tuBusy) return;
+    var seq = ++tuSeq, now = Date.now();
+    var phaseBefore = tu.phase;
+    var ms = kind === "answer" && tuAskedAt ? Math.min(now - tuAskedAt, 120000) : 0;
+    if (kind === "answer") tu.log.push({ r: "u", text: text });
+    else if (kind === "hint") tu.log.push({ r: "u", hint: true, text: "" });
+    tuBusy = true; tuErrEl.textContent = "";
+    tuBusyUi();
+    tuPost({
+      start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
+      phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
+      difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory()
+    }).then(function (j) {
+      if (seq !== tuSeq) return;
+      if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");
+      var say = j.say.map(function (g) { return { lang: g.lang === "tr" ? "tr" : "de", text: str(g.text, 320), speak: g.speak !== false }; }).filter(function (g) { return g.text; });
+      if (!say.length) throw new Error("empty");
+      j.say = say;
+      j.focus = tuCleanSkill(j.focus); j.parent = tuCleanSkill(j.parent);
+      j.skills = (j.skills || []).map(function (u) { var k = tuCleanSkill(u); if (k) k.result = u.result; return k; }).filter(function (u) { return u && (u.result === "error" || u.result === "noted" || u.result === "ok" || u.result === "unaided_ok"); });
+      if (!TU_PHASES[j.phase]) j.phase = tu.phase;
+      tuApply(j, ms, phaseBefore);
+      tuBusy = false;
+      tuSave(); tuBusyUi(); tuRenderProfile();
+      tuSpeakSegs(say, tuAfterSpeech);
+    }).catch(function (e) {
+      if (seq !== tuSeq) return;
+      // Gönderilemeyen cevabı geri al; yazılan metin kaybolmasın.
+      if (kind === "answer" || kind === "hint") { tu.log.pop(); if (kind === "answer") tuIn.value = text; }
+      tuBusy = false;
+      tuErrEl.textContent = tuError(e);
+      tuBusyUi();
+    });
+  }
+
+  function tuSubmit() {
+    var text = tuIn.value.trim();
+    if (!text || tuBusy) return;
+    tuFinishDict(false);
+    tuIn.value = "";
+    tuTurn(text, "answer");
+  }
+
+  /* Konuşma girişi: kullanıcı düşünürken kesilmez; yazı 2 sn değişmezse veya mikrofona tekrar dokunursa biter. */
+  function tuClearSilence() { clearTimeout(tuSilence); tuSilence = null; }
+  function tuFinishDict(andSubmit) {
+    tuClearSilence();
+    var d = tuDict;
+    tuDict = null; tuDictOn = false; tuStopping = false;
+    tuMicEl.classList.remove("on");
+    if (d) { try { d.abort(); } catch (e) { /* yoksay */ } }
+    if (andSubmit) tuSubmit();
+  }
+  // Yazı 2 sn değişmediyse beklemeden gönder (Chrome'un kapanmasını bekleme).
+  function tuSilenceDone() {
+    tuSilence = null;
+    if (tuAutoEl.checked && tuIn.value.trim()) tuSubmit(); else tuStopDictSoft();
+  }
+  function tuStopDictSoft() {
+    tuClearSilence();
+    if (tuDict) { tuStopping = true; try { tuDict.stop(); } catch (e) { /* yoksay */ } }
+  }
+  function tuStartDict() {
+    if (tuBusy || tuDictOn || !tu || curTab !== "tutor") return;
+    if (TTS) { ttsId++; try { TTS.cancel(); } catch (e) { /* yoksay */ } }
+    tuErrEl.textContent = "";
+    tuAcc = ""; tuHeard = false; tuStopping = false; tuNoSpeech = false;
+    tuIn.value = "";
+    tuDictOn = true; tuMicEl.classList.add("on");
+    tuRunDict();
+  }
+  function tuRunDict() {
+    var r = new SR(), got = "", failed = false;
+    tuDict = r;
+    r.lang = "de-DE";
+    r.continuous = true;
+    r.interimResults = true;
+    r.onresult = function (ev) {
+      if (r !== tuDict) return;
+      var t = "";
+      for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript + " ";
+      got = collapseRepeats(t.split(/\s+/).filter(Boolean)).join(" ");
+      tuIn.value = (tuAcc + " " + got).trim();
+      tuHeard = true;
+      tuClearSilence();
+      tuSilence = setTimeout(tuSilenceDone, 2000);
+    };
+    r.onerror = function (ev) {
+      if (r !== tuDict) return;
+      if (ev.error === "no-speech") { tuNoSpeech = true; return; }
+      if (ev.error === "aborted") return;
+      failed = true;
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") tuErrEl.textContent = "Mikrofon izni verilmedi. Adres çubuğundan izin ver.";
+      else if (ev.error === "audio-capture") tuErrEl.textContent = "Mikrofon bulunamadı.";
+      else if (ev.error === "network") tuErrEl.textContent = "Konuşma tanıma için internet gerekli.";
+      else tuErrEl.textContent = "Konuşma tanıma hatası (" + ev.error + ").";
+    };
+    r.onend = function () {
+      if (r !== tuDict) return;
+      tuAcc = (tuAcc + " " + got).trim(); got = "";
+      if (failed) { tuFinishDict(false); return; }
+      if (!tuStopping && tuHeard) {   // Chrome kendiliğinden kapattı ama sessizlik süresi dolmadı: dinlemeye devam
+        try { tuRunDict(); return; } catch (e) { /* aşağıda bitir */ }
+      }
+      var had = tuIn.value.trim();
+      var submit = !!had && tuAutoEl.checked;
+      tuFinishDict(false);
+      if (submit) tuSubmit();
+      else if (!had) tuErrEl.textContent = "Ses duyulmadı. Hazır olunca mikrofona dokun.";
+    };
+    try { r.start(); }
+    catch (e) { tuFinishDict(false); tuErrEl.textContent = "Mikrofon başlatılamadı."; }
+  }
+
+  tuMicEl.addEventListener("click", function () {
+    if (tuDictOn) { tuSilenceDone(); return; }     // dokununca söylemeyi bitirir ve hemen gönderir
+    tuStartDict();
+  });
+  tuSendBtn.addEventListener("click", tuSubmit);
+  tuIn.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.keyCode === 13) { ev.preventDefault(); tuSubmit(); } });
+  tuHintBtn.addEventListener("click", function () { if (tuBusy || !tu.log.length) return; tuFinishDict(false); tuTurn("", "hint"); });
+  tuRepeatBtn.addEventListener("click", function () {
+    for (var i = tu.log.length - 1; i >= 0; i--) {
+      if (tu.log[i].r === "t") { tuFinishDict(false); tuSpeakSegs(tu.log[i].say.map(function (g) { return { lang: g.lang, text: g.text, speak: true }; }).filter(function (g) { return g.lang === "de" || true; }), tuAfterSpeech); return; }
+    }
+  });
+  tuResetBtn.addEventListener("click", function () {
+    if (tuBusy) return;
+    if (!window.confirm("Yeni bir konuşma başlasın mı? (Öğrenme profilin silinmez.)")) return;
+    tuFinishDict(false);
+    if (TTS) { ttsId++; try { TTS.cancel(); } catch (e) { /* yoksay */ } }
+    tu = tuFresh(); tuSave(); tuRender(); tuTurn("", "start");
+  });
+  $("tuProfReset").addEventListener("click", function () {
+    if (!window.confirm("Öğrenme profilindeki tüm kayıtlar silinsin mi?")) return;
+    tuSkills = {}; tuResults = []; tuSave(); tuRenderProfile();
+  });
+  tuHandsEl.addEventListener("change", tuSave);
+  tuAutoEl.addEventListener("change", tuSave);
+  tuSpeakEl.addEventListener("change", tuSave);
+
+  /* ---------- Sekmeler ---------- */
+  function showTab(name) {
+    curTab = name;
+    var tabs = { listen: "tabListen", kalip: "tabKalip", tutor: "tabTutor" };
+    Object.keys(tabs).forEach(function (k) {
+      $(k).hidden = k !== name;
+      $(tabs[k]).classList.toggle("on", k === name);
+    });
+    if (name !== "listen" && wantListen) { wantListen = false; try { rec.stop(); } catch (e) { /* yoksay */ } }
+    if (name !== "tutor") tuFinishDict(false);
+    if (name !== "listen") { ttsPause = false; ttsId++; if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } } }
+    if (name === "tutor") { tuRender(); tuRenderProfile(); if (!tu.log.length && !tuBusy) tuTurn("", "start"); }
+    if (window.__app && window.__app.onTab) window.__app.onTab(name);
+  }
+  $("tabListen").addEventListener("click", function () { showTab("listen"); });
+  $("tabKalip").addEventListener("click", function () { showTab("kalip"); });
+  $("tabTutor").addEventListener("click", function () { showTab("tutor"); });
+  tuLoad();
+  tuRender();
+  tuRenderProfile();
+
+  // Kalıp sekmesi (kalip.js) için ortak araçlar
+  window.__app = {
+    SR: SR, TTS: TTS, collapseRepeats: collapseRepeats, str: str, err: tabError, onTab: null,
+    tab: function () { return curTab; },
+    ttsCancel: function () { ttsPause = false; ttsId++; if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } } }
+  };
 
   render();
 })();
 </script>
+<script src="/patterns.js"></script>
+<script src="/kalip.js"></script>
 </body>
 </html>

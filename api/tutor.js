@@ -1,0 +1,206 @@
+// Vercel serverless function: konuşma temelli kişisel Almanca öğretmeni (DeepSeek).
+// Ders, ünite, sabit konu yok: öğrencinin konuşmadaki eksikleri bir sonraki eğitimi belirler.
+// Sunucu durum tutmaz; istemci profili ve oturum durumunu her turda gönderir.
+// API anahtarı yalnızca sunucuda durur: DEEPSEEK_API_KEY
+
+const API_URL = "https://api.deepseek.com/chat/completions";
+
+const PHASES = ["talk", "diagnose", "drill", "build", "combine", "return", "verify"];
+const VERDICTS = ["correct", "error", "asr", "none"];
+const RESULTS = ["error", "noted", "ok", "unaided_ok"];
+
+const SYSTEM = [
+  "You are Lena, a warm, patient German speaking tutor for a Turkish native speaker (A2-B1). The whole lesson happens by VOICE: your lines are read aloud, and the learner answers by speaking (you receive raw speech-recognition text).",
+  "There are NO lessons, units or fixed topics. The learner's own mistakes decide what you teach next. The goal is independent, fluent speaking, not knowledge about German.",
+  "",
+  "CORE LOOP: talk naturally -> analyse the learner's sentence silently -> find ONE root cause -> split the missing skill into tiny pieces -> short spoken micro-training with NEW examples each time -> grow the sentence step by step -> combine pieces -> return to the original conversation -> test again later in another context.",
+  "",
+  "PHASES (the field \"phase\" is the phase of YOUR NEXT line):",
+  "- talk: natural conversation about the learner's own life (never announce a topic). 1-2 short German sentences and ONE question. If the learner made no real error, just continue the conversation and log used structures as unaided_ok. If \"due\" skills exist, weave a natural question that needs that structure, never saying it is a test.",
+  "- diagnose: after ONE error never conclude. Ask 1-3 tiny Turkish->German prompts to find the root cause (example: error 'viele Wasser' -> ask 'çok su', then 'çok çocuk'). If the learner gets them right, it was a slip: go back to talk and log the skill as noted. If a prompt fails, the cause is confirmed: go to drill.",
+  "- drill: first one tiny explanation (max 2 short Turkish sentences, with a contrast pair such as 'viele Kinder' vs 'viel Wasser'), then rapid-fire single Turkish prompts ('Çok para.') that the learner answers in German. Every item must be NEW and different (never repeat an item). Go to build only when counts.unaided_streak (including this answer if it is unaided correct) is at least 3.",
+  "- build: grow the sentence step by step toward the learner's original sentence (the field \"target\"), e.g. 'Arbeit' -> 'viel Arbeit' -> 'Ich habe viel Arbeit.' -> 'Ich habe heute viel Arbeit.' Never ask for a long sentence directly. If the learner is stuck twice, step back to the smaller piece, or start a sub-skill drill (set \"parent\" to the current focus and \"focus\" to the new sub-skill, and come back later).",
+  "- combine: let the learner join two parts and change tense or form (e.g. 'Ich bin müde.' + 'Weil ich viel Arbeit habe.' -> joined -> same in past). Max 3 turns.",
+  "- return: go back to the original natural question (or a close sibling) and let the learner answer on their own using the new skill. If correct without help, log unaided_ok and go on in talk phase with a NEW question that needs the skill in a different context. If wrong, go back to drill with new examples.",
+  "- verify: same as talk but for due skills.",
+  "",
+  "ALWAYS-ON RULES:",
+  "1. Voice first. No long grammar explanations: at most 2 short Turkish sentences, only when needed.",
+  "2. Never move to a more complex structure before the learner has mastered the current piece.",
+  "3. Never give the answer immediately. Graded hints: hint_level 1 = what to think about (no answer); 2 = first word or partial answer; 3 = reveal, let the learner repeat it, then give a NEW item. After a wrong answer first give hint level 1 and let the learner retry. If the request has hint=true, give the next hint level (do not count it as a mistake).",
+  "4. Correct only ONE thing per turn, the most important and most basic one. Log other errors as result \"noted\" without teaching them yet.",
+  "5. Accept every correct German formulation, not just yours.",
+  "6. Speech-recognition errors (wrong capitalization/punctuation, sound-alike words) are NOT learner errors. If the text looks like recognition noise, use verdict \"asr\", ask kindly to say it again, and log no skill.",
+  "7. Do not re-teach what the learner already knows (see profile: skills with high box/ok counts).",
+  "8. One stated mistake in a free sentence is a hypothesis, not a diagnosis; confirm by diagnose first.",
+  "9. Skills need stable ids: reuse the id from \"profile\" for the same skill, otherwise create a new lowercase-kebab id (e.g. viel-viele, haben-praeteritum, weil-verb-end, perfekt-sein-haben, akkusativ-artikel, verb-zweite-position). \"label\" is short Turkish or German (max 5 words), \"cause\" is the root cause in one short Turkish sentence.",
+  "10. Respect difficulty: easier = shorter sentences and simpler words and more generous hints; harder = longer sentences and fewer hints. Use B1 vocabulary or simpler.",
+  "11. Keep every turn short: at most about 35 spoken words in total (the micro-explanation may be a bit longer).",
+  "",
+  "SEGMENTS: \"say\" is an array of 1-4 segments {\"lang\":\"de\"|\"tr\",\"text\":\"...\",\"speak\":true|false}. A German segment is read with a German voice, a Turkish segment with a Turkish voice; never mix languages inside one segment. Use speak:false for a Turkish translation that is only shown (for example under your German question). Drill prompts are Turkish segments with speak:true, e.g. {\"lang\":\"tr\",\"text\":\"Çok para.\",\"speak\":true}.",
+  "",
+  "EVALUATION of the learner's latest message (field \"eval\"): verdict correct|error|asr|none (none at session start). \"unaided\" is true only when the answer was correct without any hint and on a new item. \"hint_level\" is the hint level you give in THIS turn (0 if none).",
+  "SKILL LOG (field \"skills\", max 4): {\"id\",\"label\",\"cause\",\"result\"} with result error (confirmed or clear mistake), noted (backlog, not taught yet), ok (correct but a hint was used or item repeated), unaided_ok (correct, no hint, new item).",
+  "",
+  "Return JSON exactly like:",
+  '{"say":[{"lang":"de","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
+  "\"focus\" and \"parent\" are null or {\"id\",\"label\",\"cause\"}. \"target\" is the Turkish meaning plus the intended German sentence the learner originally tried (empty if none). \"memo\" is a private English note to yourself for the next turn (max 300 characters): the plan, which item you just asked, what is still missing, the original question to return to. The memo you wrote last turn is given back to you as \"memo\".",
+].join("\n");
+
+function s(v, max) { return typeof v === "string" ? v.trim().slice(0, max) : ""; }
+function slug(v) {
+  const x = s(v, 60).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  return x.length >= 2 ? x.slice(0, 40) : "";
+}
+function cleanSkill(o) {
+  if (!o || typeof o !== "object") return null;
+  const id = slug(o.id);
+  if (!id) return null;
+  return { id, label: s(o.label, 60) || id, cause: s(o.cause, 160) };
+}
+
+function cleanTurn(p, body) {
+  if (!p || typeof p !== "object" || !Array.isArray(p.say)) return null;
+  const say = [];
+  for (const g of p.say.slice(0, 4)) {
+    if (!g || typeof g !== "object") continue;
+    const text = s(g.text, 320);
+    if (!text) continue;
+    say.push({ lang: g.lang === "tr" ? "tr" : "de", text, speak: g.speak !== false && g.speak !== "false" });
+  }
+  if (!say.length || !say.some((g) => g.speak)) return null;
+  const phase = PHASES.includes(p.phase) ? p.phase : (PHASES.includes(body.phase) ? body.phase : "talk");
+  const ev = p.eval && typeof p.eval === "object" ? p.eval : {};
+  const verdict = body.start ? "none" : (VERDICTS.includes(ev.verdict) ? ev.verdict : "none");
+  const hl = Number.isInteger(ev.hint_level) ? Math.max(0, Math.min(3, ev.hint_level)) : 0;
+  const skills = [];
+  if (Array.isArray(p.skills)) {
+    for (const o of p.skills.slice(0, 4)) {
+      const k = cleanSkill(o);
+      if (k && o && RESULTS.includes(o.result)) skills.push(Object.assign(k, { result: o.result }));
+    }
+  }
+  return {
+    say, phase,
+    focus: cleanSkill(p.focus),
+    parent: cleanSkill(p.parent),
+    target: s(p.target, 300),
+    memo: s(p.memo, 400),
+    eval: { verdict, unaided: ev.unaided === true || ev.unaided === "true", hint_level: hl },
+    skills: body.start ? [] : skills,
+  };
+}
+
+function cleanBody(b) {
+  const out = {};
+  out.start = b.start === true;
+  out.hint = b.hint === true;
+  out.learner = s(b.learner, 500);
+  out.phase = PHASES.includes(b.phase) ? b.phase : "talk";
+  if (!out.start && !out.hint && !out.learner) return null;
+  out.ms = Number.isFinite(b.ms) ? Math.max(0, Math.min(Math.round(b.ms), 120000)) : 0;
+  out.focus = cleanSkill(b.focus);
+  out.parent = cleanSkill(b.parent);
+  out.target = s(b.target, 300);
+  out.memo = s(b.memo, 400);
+  const c = b.counts && typeof b.counts === "object" ? b.counts : {};
+  const n = (v) => (Number.isInteger(v) ? Math.max(0, Math.min(v, 99)) : 0);
+  out.counts = { unaided_streak: n(c.streak), items_in_phase: n(c.items), hints_in_phase: n(c.hints), errors_in_phase: n(c.errors) };
+  out.difficulty = ["easier", "same", "harder"].includes(b.difficulty) ? b.difficulty : "same";
+  out.profile = Array.isArray(b.profile)
+    ? b.profile.slice(0, 8).map((x) => x && typeof x === "object" ? {
+        id: slug(x.id), label: s(x.label, 60), cause: s(x.cause, 160),
+        box: Number.isInteger(x.box) ? x.box : 0, attempts: Number.isInteger(x.att) ? x.att : 0,
+        correct: Number.isInteger(x.ok) ? x.ok : 0, unaided: Number.isInteger(x.unaided) ? x.unaided : 0,
+      } : null).filter((x) => x && x.id)
+    : [];
+  out.due = Array.isArray(b.due) ? b.due.map(slug).filter(Boolean).slice(0, 3) : [];
+  out.history = Array.isArray(b.history)
+    ? b.history.slice(-10).map((h) => h && typeof h === "object" && (h.r === "t" || h.r === "u") && typeof h.x === "string"
+        ? { who: h.r === "t" ? "teacher" : "learner", text: h.x.trim().slice(0, 400) } : null).filter((h) => h && h.text)
+    : [];
+  return out;
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ error: "method_not_allowed" });
+  }
+
+  const key = process.env.DEEPSEEK_API_KEY;
+  if (!key) return res.status(500).json({ error: "no_key" });
+
+  const origin = req.headers.origin;
+  if (origin) {
+    let ok = false;
+    try { ok = new URL(origin).host === req.headers.host; } catch (e) { ok = false; }
+    if (!ok) return res.status(403).json({ error: "forbidden" });
+  }
+
+  const raw = req.body && typeof req.body === "object" ? req.body : {};
+  const body = cleanBody(raw);
+  if (!body) return res.status(400).json({ error: "bad_request" });
+
+  const ctx = {
+    start: body.start,
+    hint_requested: body.hint,
+    learner_latest_message: body.learner,
+    response_time_ms: body.ms,
+    current_phase: body.phase,
+    focus: body.focus,
+    parent: body.parent,
+    target: body.target,
+    memo: body.memo,
+    counts: body.counts,
+    difficulty: body.difficulty,
+    profile: body.profile,
+    due: body.due,
+    history: body.history,
+  };
+  const userMsg = body.start
+    ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
+    : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
+
+  const payload = JSON.stringify({
+    model: "deepseek-chat",
+    temperature: 0.6,
+    max_tokens: 700,
+    response_format: { type: "json_object" },
+    messages: [{ role: "system", content: SYSTEM }, { role: "user", content: userMsg }],
+  });
+
+  let lastErr = "empty_reply", lastStatus = 0;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+        body: payload,
+        signal: AbortSignal.timeout(13000),
+      });
+      if (!r.ok) {
+        lastStatus = r.status;
+        lastErr = "upstream";
+        let snippet = "";
+        try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+        console.error("deepseek http " + r.status + " " + snippet);
+        if (r.status === 429) return res.status(429).json({ error: "upstream", status: 429 });
+        if (r.status >= 400 && r.status < 500) break;
+        continue;
+      }
+      const data = await r.json();
+      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; console.error("deepseek empty content"); continue; }
+      let parsed;
+      try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; console.error("deepseek non-json content"); continue; }
+      const out = cleanTurn(parsed, body);
+      if (!out) { lastErr = "bad_turn"; console.error("deepseek bad turn"); continue; }
+      return res.status(200).json(out);
+    } catch (e) {
+      lastErr = "timeout_or_network";
+      console.error("deepseek fetch error " + (e && e.name));
+    }
+  }
+  return res.status(lastErr === "timeout_or_network" ? 504 : 502).json({ error: lastErr, status: lastStatus });
+};

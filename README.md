@@ -1,20 +1,22 @@
 # Almanca Dinleyici
 
-Mikrofonu dinler, Almanca konuşmayı canlı yazar. Her kelimenin altında Türkçe anlamı çıkar,
-cümle bitince cümlenin çevirisi ve kelimelerin o cümledeki anlamı gelir. Çeviri DeepSeek ile yapılır.
+Almanca konuşmayı canlı yazar, Türkçesini gösterir. Kalıp sekmesi 200 Almanca kalıbı sesle öğretir (günlük plan: yeni kalıp 20×, pekiştirme 15×, kilitleme 10×).
 
-## Yayınlama (Vercel)
+Site: https://almancaceviri.vercel.app
 
-1. Bu klasörü bir GitHub deposuna koy ya da `npx vercel` ile doğrudan yükle.
-2. Vercel > Project > Settings > Environment Variables bölümüne ekle:
-   `DEEPSEEK_API_KEY` = DeepSeek anahtarın (`sk-...` ile başlar)
-3. Yeniden deploy et (Deployments > Redeploy).
-4. Adresi Chrome'da (Android) ya da Safari'de (iPhone) aç, mikrofon iznini ver.
+## Düzenleme
 
-Anahtar yalnızca sunucuda (`api/translate.js`) kalır, sayfaya hiç girmez.
-Adresi herkese verme: uç nokta senin DeepSeek bakiyeni kullanır.
+Bu depodaki bir dosyayı değiştirip `main` dalına kaydedersen Vercel siteyi kendiliğinden günceller (yaklaşık 10 saniye).
 
 ## Dosyalar
 
-- `index.html`: sayfa (konuşma tanıma + arayüz)
-- `api/translate.js`: DeepSeek'e istek atan sunucu fonksiyonu
+- `index.html`: sayfa, konuşma tanıma ve arayüz
+- `kalip.js`: Kalıp sekmesi (günlük plan, mikrofonla doğrulama)
+- `patterns.js`: 200 kalıp ve Türkçeleri
+- `scenes.js`: kalıpların örnek cümleleri
+- `scenes_tr.js`: örnek cümlelerin Türkçesi (Almanca kelime sırasıyla)
+- `api/translate.js`, `api/tutor.js`, `api/pattern.js`: DeepSeek'i çağıran sunucu fonksiyonları
+
+## Gizli anahtar
+
+`DEEPSEEK_API_KEY` koda yazılmaz. Vercel > Project > Settings > Environment Variables bölümünde durur.

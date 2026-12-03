@@ -3,29 +3,32 @@
 
 const API_URL = "https://api.deepseek.com/chat/completions";
 
+const PAIRS = { "de-tr": ["German", "Turkish"], "tr-de": ["Turkish", "German"] };
+
+const STYLE =
+  "Translate the way a native speaker would actually say it in everyday polite spoken language, NOT word by word. " +
+  "Pick the idiomatic verb and phrasing of the target language; the literal verb is often wrong. " +
+  "Examples: Turkish 'sinemaya gelmek ister misin' -> German 'Möchtest du mit mir ins Kino gehen?' (gehen, not kommen); " +
+  "Turkish 'doğum yaptı' -> German 'hat ein Kind bekommen'; German 'Hast du dich einer Operation unterzogen?' -> Turkish 'Ameliyat geçirdin mi?'. " +
+  "Keep the exact meaning, do not add or drop information. ";
+
 function buildPrompt(body) {
-  if (body.mode === "words") {
-    const words = (Array.isArray(body.words) ? body.words : [])
-      .filter((w) => typeof w === "string" && w.length > 0 && w.length <= 40)
-      .slice(0, 25);
-    if (!words.length) return null;
+  const text = typeof body.text === "string" ? body.text.trim() : "";
+  if (body.mode !== "sentence" || !text || text.length > 400) return null;
+  const pair = PAIRS[body.dir] || PAIRS["de-tr"];
+  const from = pair[0], to = pair[1];
+  const fmt = 'Return JSON exactly like {"translation":"<' + to.toLowerCase() + '>"}. ';
+  if (body.partial === true) {
     return (
-      "For each German word, give its most common Turkish meaning (max 3 words). " +
-      'Return JSON exactly like {"meanings":{"<german word as given>":"<turkish meaning>"}}. Words: ' +
-      JSON.stringify(words)
+      "The following " + from + " was just heard from speech so far. It may be cut off in the middle of a sentence " +
+      "and may contain small recognition errors. Translate exactly what is there into " + to + ", " +
+      "do not complete the sentence and do not add comments. " + STYLE + fmt + from + ": " + JSON.stringify(text)
     );
   }
-  if (body.mode === "sentence") {
-    const text = typeof body.text === "string" ? body.text.trim() : "";
-    if (!text || text.length > 400) return null;
-    return (
-      "Translate this German sentence into natural Turkish and give the meaning of each word as used in this sentence. " +
-      'Return JSON exactly like {"translation":"<turkish>","words":[{"de":"<german word>","tr":"<meaning in this sentence, max 3 words>"}]}. ' +
-      "List the words in sentence order. Sentence: " +
-      JSON.stringify(text)
-    );
-  }
-  return null;
+  return (
+    "Translate this " + from + " text into " + to + ". The text may contain small speech-recognition errors; fix obvious ones silently. " +
+    STYLE + fmt + from + ": " + JSON.stringify(text)
+  );
 }
 
 module.exports = async function handler(req, res) {
@@ -56,21 +59,21 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         model: "deepseek-chat",
         temperature: 0.2,
-        max_tokens: 1200,
+        max_tokens: 400,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: "You are a precise German-Turkish translator. Reply with valid JSON only." },
           { role: "user", content: prompt },
         ],
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(12000),
     });
     if (!r.ok) return res.status(r.status === 429 ? 429 : 502).json({ error: "upstream", status: r.status });
     const data = await r.json();
     const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
     let parsed;
     try { parsed = JSON.parse(content); } catch (e) { return res.status(502).json({ error: "bad_upstream_json" }); }
-    return res.status(200).json(parsed);
+    return res.status(200).json({ translation: typeof parsed.translation === "string" ? parsed.translation : "" });
   } catch (e) {
     return res.status(504).json({ error: "timeout_or_network" });
   }
