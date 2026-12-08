@@ -1,9 +1,21 @@
 // Vercel serverless function: konuşma temelli kişisel Almanca öğretmeni (DeepSeek).
 // Ders, ünite, sabit konu yok: öğrencinin konuşmadaki eksikleri bir sonraki eğitimi belirler.
 // Sunucu durum tutmaz; istemci profili ve oturum durumunu her turda gönderir.
-// API anahtarı yalnızca sunucuda durur: DEEPSEEK_API_KEY
+// API anahtarı yalnızca sunucuda durur: DEEPSEEK_API_KEY (ya da TUTOR_API_KEY)
 
 const API_URL = "https://api.deepseek.com/chat/completions";
+// Saglayici: Vercel'de TUTOR_API_KEY tanimliysa Sohbet o servisi kullanir (OpenAI uyumlu), degilse DeepSeek.
+// TUTOR_API_URL ve TUTOR_MODEL ile adres ve model degistirilebilir.
+function provider() {
+  if (process.env.TUTOR_API_KEY) {
+    return {
+      key: process.env.TUTOR_API_KEY,
+      url: process.env.TUTOR_API_URL || "https://api.nsfwroleplay.cc/v1/chat/completions",
+      model: process.env.TUTOR_MODEL || "uncensored",
+    };
+  }
+  return { key: process.env.DEEPSEEK_API_KEY, url: API_URL, model: "deepseek-chat" };
+}
 
 const PHASES = ["talk", "diagnose", "drill", "build", "combine", "return", "verify"];
 const VERDICTS = ["correct", "error", "asr", "none"];
@@ -124,14 +136,14 @@ function cleanBody(b) {
 
 // Tani modu: ayni mesaji bizim talimat olmadan, sade bir istemle DeepSeek'e gonderir.
 // Boylece ret bizim talimattan mi yoksa modelin kendisinden mi geliyor gorulur.
-async function probe(key, text) {
+async function probe(prov, text) {
   if (!text) return null;
   try {
-    const r = await fetch(API_URL, {
+    const r = await fetch(prov.url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
       body: JSON.stringify({
-        model: "deepseek-chat",
+        model: prov.model,
         temperature: 0.6,
         max_tokens: 150,
         messages: [
@@ -160,7 +172,8 @@ module.exports = async function handler(req, res) {
   }
   if (!require("../lib/auth").guard(req, res)) return;
 
-  const key = process.env.DEEPSEEK_API_KEY;
+  const prov = provider();
+  const key = prov.key;
   if (!key) return res.status(500).json({ error: "no_key" });
 
   const origin = req.headers.origin;
@@ -174,7 +187,7 @@ module.exports = async function handler(req, res) {
   const body = cleanBody(raw);
   if (!body) return res.status(400).json({ error: "bad_request" });
   const dbg = raw.debug === true;
-  const probeP = dbg && !body.start && !body.hint ? probe(key, body.learner) : null;
+  const probeP = dbg && !body.start && !body.hint ? probe(prov, body.learner) : null;
   let lastDbg = null;
 
   const ctx = {
@@ -198,7 +211,7 @@ module.exports = async function handler(req, res) {
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
   const payload = JSON.stringify({
-    model: "deepseek-chat",
+    model: prov.model,
     temperature: 0.6,
     max_tokens: 700,
     response_format: { type: "json_object" },
@@ -208,7 +221,7 @@ module.exports = async function handler(req, res) {
   let lastErr = "empty_reply", lastStatus = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await fetch(API_URL, {
+      const r = await fetch(prov.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: payload,

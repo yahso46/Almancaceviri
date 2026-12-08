@@ -28,3 +28,5 @@ Bunlar koda yazılmaz. Vercel > Project > Settings > Environment Variables böl�
 - `APP_PASSWORD`: sitenin ortak şifresi. Değiştirmek için değeri güncelle ve yeniden deploy et. Eski şifreyle açılmış tarayıcılar şifre ekranına döner.
 
 Şifre ekranı `gate.js`, kontrol `lib/auth.js` ve `api/login.js` içindedir.
+
+- `TUTOR_API_KEY` (isteğe bağlı): tanımlıysa Sohbet (Lena) DeepSeek yerine bu OpenAI uyumlu servisi kullanır. `TUTOR_API_URL` (varsayılan https://api.nsfwroleplay.cc/v1/chat/completions) ve `TUTOR_MODEL` (varsayılan `uncensored`) ile değiştirilebilir. Çeviri hâlâ DEEPSEEK_API_KEY kullanır.
