@@ -382,7 +382,7 @@
   function speak(text, lang) {
     if (!TTS || !text) return;
     var id = ++ttsId;
-    try { TTS.cancel(); } catch (e) { /* yoksay */ }
+    try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg();
     if (wantListen && !ttsPause) {
       ttsPause = true;
       try { rec.stop(); } catch (e) { /* yoksay */ }
@@ -635,7 +635,7 @@
   mic.addEventListener("click", function () {
     if (wantListen) {
       wantListen = false;
-      if (ttsPause) { ttsPause = false; ttsId++; try { TTS.cancel(); } catch (e) { /* yoksay */ } uiStopped(); return; }
+      if (ttsPause) { ttsPause = false; ttsId++; stopDg(); try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); uiStopped(); return; }
       try { rec.stop(); } catch (e) { /* yoksay */ }
       return;
     }
@@ -847,29 +847,73 @@
     tuLogEl.scrollTop = tuLogEl.scrollHeight;
   }
 
+  // Deepgram sesi (Sohbet): Almanca parçalar /api/speak ile okunur, olmazsa telefonun sesine geçilir. Türkçe parçalar telefonun sesiyle okunur.
+  var dgAudio = null;
+  var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  function stopDg() { var a = dgAudio; if (a) { try { a.onended = null; a.onerror = null; a.pause(); } catch (e) { /* yoksay */ } } }
+  (function unlockAudio() {   // telefonlar sesi yalnızca dokunuştan sonra serbest bırakır: ilk dokunuşta çalma iznini al
+    function go() {
+      document.removeEventListener("pointerdown", go, true); document.removeEventListener("keydown", go, true);
+      try { dgAudio = dgAudio || new Audio(); dgAudio.src = SILENT; var p = dgAudio.play(); if (p && p.catch) p.catch(function () { /* yoksay */ }); } catch (e) { /* yoksay */ }
+    }
+    document.addEventListener("pointerdown", go, true); document.addEventListener("keydown", go, true);
+  })();
+  function dgFetch(text) {
+    return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text }) })
+      .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); })
+      .then(function (b) { return URL.createObjectURL(b); })
+      .catch(function () { return null; });
+  }
+  function dgPlay(url, ok, fail) {
+    var settled = false, guard = null;
+    function fin(f) { if (settled) return; settled = true; clearTimeout(guard); try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } f(); }
+    try {
+      var a = dgAudio || (dgAudio = new Audio());
+      a.onended = function () { a.onended = null; a.onerror = null; fin(ok); };
+      a.onerror = function () { a.onended = null; a.onerror = null; fin(fail); };
+      guard = setTimeout(function () { stopDg(); fin(ok); }, 30000);   // bazı telefonlarda onended gelmez
+      a.src = url;
+      var p = a.play();
+      if (p && p.catch) p.catch(function () { a.onended = null; a.onerror = null; fin(fail); });
+    } catch (e) { fin(fail); }
+  }
+
   // Lena'nın cümlelerini sırayla okur; bitince done çağrılır. Başka bir seslendirme araya girerse zincir durur.
   function tuSpeakSegs(segs, done) {
     var list = segs.filter(function (g) { return g.speak; });
-    if (!TTS || !tuSpeakEl.checked || !list.length) { if (done) done(); return; }
+    if (!tuSpeakEl.checked || !list.length) { if (done) done(); return; }
     var id = ++ttsId;
-    try { TTS.cancel(); } catch (e) { /* yoksay */ }
+    if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
+    stopDg();
+    var pre = list.map(function (g) { return g.lang === "tr" ? null : dgFetch(g.text); });   // Almanca parçaları önceden hazırla
     (function next(i) {
       if (id !== ttsId) return;
       if (i >= list.length) { if (done) done(); return; }
-      var fired = false, g = list[i];
-      function go() { if (fired) return; fired = true; clearTimeout(guard); next(i + 1); }
-      var guard = setTimeout(go, Math.max(3000, g.text.length * 120 + 2500));   // bazı telefonlarda onend gelmez
-      var u = new SpeechSynthesisUtterance(g.text);
-      u.lang = g.lang === "tr" ? "tr-TR" : "de-DE"; u.rate = 0.95;
-      u.onend = go;
-      u.onerror = function (ev) {
-        var er = ev && ev.error;
-        if (id === ttsId && (er === "language-unavailable" || er === "voice-unavailable")) {
-          tabError("Bu telefonda " + (g.lang === "tr" ? "Türkçe" : "Almanca") + " ses yok. Telefon ayarlarından metin okuma (TTS) diline ekle.");
-        }
-        go();
-      };
-      try { TTS.speak(u); } catch (e) { go(); }
+      var g = list[i];
+      function phone() {
+        if (id !== ttsId) return;
+        if (!TTS) { next(i + 1); return; }
+        var fired = false;
+        function go() { if (fired) return; fired = true; clearTimeout(guard); next(i + 1); }
+        var guard = setTimeout(go, Math.max(3000, g.text.length * 120 + 2500));   // bazı telefonlarda onend gelmez
+        var u = new SpeechSynthesisUtterance(g.text);
+        u.lang = g.lang === "tr" ? "tr-TR" : "de-DE"; u.rate = 0.95;
+        u.onend = go;
+        u.onerror = function (ev) {
+          var er = ev && ev.error;
+          if (id === ttsId && (er === "language-unavailable" || er === "voice-unavailable")) {
+            tabError("Bu telefonda " + (g.lang === "tr" ? "Türkçe" : "Almanca") + " ses yok. Telefon ayarlarından metin okuma (TTS) diline ekle.");
+          }
+          go();
+        };
+        try { TTS.speak(u); } catch (e) { go(); }
+      }
+      if (!pre[i]) { phone(); return; }
+      pre[i].then(function (url) {
+        if (id !== ttsId) { if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } } return; }
+        if (!url) { phone(); return; }
+        dgPlay(url, function () { next(i + 1); }, function () { if (id === ttsId) phone(); });
+      });
     })(0);
   }
 
@@ -965,7 +1009,7 @@
   }
   function tuStartDict() {
     if (tuBusy || tuDictOn || !tu || curTab !== "tutor") return;
-    if (TTS) { ttsId++; try { TTS.cancel(); } catch (e) { /* yoksay */ } }
+    if (TTS) { ttsId++; stopDg(); try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
     tuErrEl.textContent = "";
     tuAcc = ""; tuHeard = false; tuStopping = false; tuNoSpeech = false;
     tuIn.value = "";
@@ -1031,7 +1075,7 @@
     if (tuBusy) return;
     if (!window.confirm("Yeni bir konuşma başlasın mı? (Öğrenme profilin silinmez.)")) return;
     tuFinishDict(false);
-    if (TTS) { ttsId++; try { TTS.cancel(); } catch (e) { /* yoksay */ } }
+    if (TTS) { ttsId++; stopDg(); try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
     tu = tuFresh(); tuSave(); tuRender(); tuTurn("", "start");
   });
   $("tuProfReset").addEventListener("click", function () {
@@ -1052,7 +1096,7 @@
     });
     if (name !== "listen" && wantListen) { wantListen = false; try { rec.stop(); } catch (e) { /* yoksay */ } }
     if (name !== "tutor") tuFinishDict(false);
-    if (name !== "listen") { ttsPause = false; ttsId++; if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } } }
+    if (name !== "listen") { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } }
     if (name === "tutor") { tuRender(); tuRenderProfile(); if (!tu.log.length && !tuBusy) tuTurn("", "start"); }
     if (window.__app && window.__app.onTab) window.__app.onTab(name);
   }
@@ -1067,7 +1111,7 @@
   window.__app = {
     SR: SR, TTS: TTS, collapseRepeats: collapseRepeats, str: str, err: tabError, onTab: null,
     tab: function () { return curTab; },
-    ttsCancel: function () { ttsPause = false; ttsId++; if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } } }
+    ttsCancel: function () { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } }
   };
 
   render();
