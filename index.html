@@ -829,7 +829,7 @@
   var TU_FREE = { talk: 1, "return": 1, verify: 1, combine: 1 };          // serbest konuşma aşamaları: kalıcılık puanı buradan artar
   var TU_GAPS = [20 * 60000, 86400000, 3 * 86400000, 7 * 86400000, 14 * 86400000];   // 20 dk, 1, 3, 7, 14 gün
   var tu = null, tuSkills = {}, tuResults = [];
-  var tuBusy = false, tuSeq = 0, tuAskedAt = 0;
+  var tuBusy = false, tuSeq = 0, tuAskedAt = 0, tuStreaming = false;
   var tuTimSil = 0;
   var tuDict = null, tuDictOn = false, tuAcc = "", tuSilence = null, tuStopping = false, tuHeard = false, tuNoSpeech = false;
 
@@ -980,6 +980,35 @@
     });
   }
 
+  // Akışlı cevap: sunucu cümleleri tek tek yollar (SSE). Hata ya da akışsız cevap gelirse tuPost gibi hata fırlatır.
+  function tuPostStream(body, onSentence) {
+    body.stream = true;
+    return fetch("/api/tutor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) {
+      if (!r.ok || (r.headers.get("content-type") || "").indexOf("text/event-stream") < 0 || !r.body || !r.body.getReader) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) { var e = new Error(j.error || "http_" + r.status); e.status = j.status || r.status; e.code = j.error; e.debug = j.debug || null; throw e; }
+          throw new Error("empty");
+        });
+      }
+      var rd = r.body.getReader(), dec = new TextDecoder(), buf = "", res = { debug: null, err: null };
+      function handle(blk) {
+        var m = /^data:\s*(.*)$/m.exec(blk); if (!m) return;
+        var o; try { o = JSON.parse(m[1]); } catch (e) { return; }
+        if (o.s) onSentence(String(o.s)); else if (o.done) res.debug = o.debug || null; else if (o.err) res.err = o.err;
+      }
+      return new Promise(function (resolve, reject) {
+        (function pump() {
+          rd.read().then(function (x) {
+            if (x.value) buf += dec.decode(x.value, { stream: !x.done });
+            var nl; while ((nl = buf.indexOf("\n\n")) >= 0) { handle(buf.slice(0, nl)); buf = buf.slice(nl + 2); }
+            if (x.done) { if (buf.trim()) handle(buf); resolve(res); return; }
+            pump();
+          }).catch(function (e) { res.err = (e && e.name) || "stream"; resolve(res); });   // yarım kalırsa eldeki cümlelerle devam
+        })();
+      });
+    });
+  }
+
   function tuBusyUi() {
     tuSendBtn.disabled = tuBusy; tuMicEl.disabled = tuBusy; tuHintBtn.disabled = tuBusy; tuResetBtn.disabled = tuBusy;
     tuRender();
@@ -1003,7 +1032,7 @@
       }
       tuLogEl.appendChild(d);
     });
-    if (tuBusy) { var w = document.createElement("div"); w.className = "tmsg her wait"; w.textContent = "Lena düşünüyor…"; tuLogEl.appendChild(w); }
+    if (tuBusy && !tuStreaming) { var w = document.createElement("div"); w.className = "tmsg her wait"; w.textContent = "Lena düşünüyor…"; tuLogEl.appendChild(w); }
     tuRenderStatus();
     tuLogEl.scrollTop = tuLogEl.scrollHeight;
   }
@@ -1125,9 +1154,9 @@
     var el = $("tuTime"); if (!el) return;
     if (!tuDebugEl.checked || !tuTim.sent) { el.textContent = ""; return; }
     function sec(a, b) { return (a && b) ? (Math.round((b - a) / 100) / 10) + " sn" : "?"; }
-    el.textContent = "⏱ yapay zeka: " + sec(tuTim.sent, tuTim.reply) + " · ses üretimi: " + sec(tuTim.reply, tuTim.ttsReady) +
+    el.textContent = "⏱ yapay zeka" + (tuTim.stream ? " (ilk cümle)" : "") + ": " + sec(tuTim.sent, tuTim.reply) + " · ses üretimi: " + sec(tuTim.reply, tuTim.ttsReady) +
       " · çalma başlangıcı: " + sec(tuTim.ttsReady, tuTim.play) + " · cevap→ses toplam: " + sec(tuTim.reply, tuTim.play) +
-      (tuTim.silence ? " · susma→gönderme: " + sec(tuTim.silence, tuTim.sent) : "");
+      (tuTim.full ? " · tüm cevap: " + sec(tuTim.sent, tuTim.full) : "") + (tuTim.silence ? " · susma→gönderme: " + sec(tuTim.silence, tuTim.sent) : "");
   }
   function dgFetch(text, lang, first) {
     return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
@@ -1175,17 +1204,27 @@
   $("tuGTestDe").addEventListener("click", function () { tuPreview("de"); });
   $("tuGTestTr").addEventListener("click", function () { tuPreview("tr"); });
 
-  // Lena'nın cümlelerini sırayla okur; bitince done çağrılır. Başka bir seslendirme araya girerse zincir durur.
-  function tuSpeakSegs(segs, done) {
-    var list = segs.filter(function (g) { return g.speak; });
-    if (!tuSpeakEl.checked || !list.length) { if (done) done(); return; }
+  // Lena'nın cümlelerini sırayla okur. Cümleler sonradan da eklenebilir (akışlı cevap): push ile ekle, bitince end çağır; hepsi okununca done çalışır.
+  // Başka bir seslendirme araya girerse zincir durur.
+  function tuSpeaker(done) {
     var id = ++ttsId;
-    if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
+    if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } }
     stopDg();
-    var pre = list.map(function (g, ix) { return dgFetch(g.text, g.lang, ix === 0); });   // tüm parçaları önceden hazırla (Almanca ve Türkçe Deepgram sesiyle, olmazsa telefon sesi)
-    (function next(i) {
+    var list = [], pre = [], ended = false, waiting = true;
+    function push(g) {
+      if (!g || !g.speak) return;
+      var ix = list.length;
+      list.push(g);
+      pre.push(dgFetch(g.text, g.lang, ix === 0));   // parçayı hemen hazırlat (Almanca ve Türkçe Deepgram sesiyle, olmazsa telefon sesi)
+      if (waiting) { waiting = false; next(ix); }
+    }
+    function end() { ended = true; if (waiting) { waiting = false; if (done && id === ttsId) done(); } }
+    function next(i) {
       if (id !== ttsId) return;
-      if (i >= list.length) { if (done) done(); return; }
+      if (i >= list.length) {
+        if (ended) { if (done) done(); } else waiting = true;
+        return;
+      }
       var g = list[i];
       function phone() {
         if (id !== ttsId) return;
@@ -1212,7 +1251,15 @@
         if (!url) { phone(); return; }
         dgPlay(url, function () { next(i + 1); }, function () { if (id === ttsId) phone(); }, { text: g.text, lang: g.lang });
       });
-    })(0);
+    }
+    return { push: push, end: end };
+  }
+  function tuSpeakSegs(segs, done) {
+    var list = segs.filter(function (g) { return g.speak; });
+    if (!tuSpeakEl.checked || !list.length) { if (done) done(); return; }
+    var sp = tuSpeaker(done);
+    list.forEach(sp.push);
+    sp.end();
   }
 
   function tuAfterSpeech() {
@@ -1222,7 +1269,7 @@
     }
   }
 
-  function tuApply(j, ms, phaseBefore) {
+  function tuApply(j, ms, phaseBefore, noLog) {
     var ev = j.eval || {}, c = tu.counts;
     var n = { streak: c.streak, items: c.items, hints: c.hints, errors: c.errors };
     if (ev.verdict === "correct" || ev.verdict === "error") {
@@ -1238,8 +1285,7 @@
     tu.counts = n;
     tu.phase = j.phase; tu.focus = j.focus || null; tu.parent = j.parent || null;
     tu.target = j.target || ""; tu.memo = j.memo || "";
-    tu.log.push({ r: "t", say: j.say, dbg: j.debug || null });
-    tu.log = tu.log.slice(-40);
+    if (!noLog) { tu.log.push({ r: "t", say: j.say, dbg: j.debug || null }); tu.log = tu.log.slice(-40); }
   }
 
   function tuTurn(text, kind) {
@@ -1250,14 +1296,54 @@
     if (kind === "answer") tu.log.push({ r: "u", text: text });
     else if (kind === "hint") tu.log.push({ r: "u", hint: true, text: "" });
     tuTim = { sent: Date.now(), silence: tuTimSil }; tuTimSil = 0;
-    tuBusy = true; tuErrEl.textContent = "";
+    tuBusy = true; tuStreaming = false; tuErrEl.textContent = "";
     tuBusyUi();
-    tuPost({
+    var req = {
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
       debug: tuDebugEl.checked, adult: tuAdultEl.checked, style: tuStyleEl.value, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
-    }).then(function (j) {
+    };
+    function fail(e) {
+      if (seq !== tuSeq) return;
+      // Gönderilemeyen cevabı geri al; yazılan metin kaybolmasın.
+      if (kind === "answer" || kind === "hint") { tu.log.pop(); if (kind === "answer") tuIn.value = text; }
+      tuBusy = false; tuStreaming = false;
+      tuErrEl.textContent = tuError(e) + (e && e.debug && tuDebugEl.checked ? "\n" + tuDbgText(e.debug, true) : "");
+      tuErrEl.style.whiteSpace = "pre-wrap";
+      tuBusyUi();
+    }
+    var useStream = req.free && kind !== "hint" && window.TextDecoder && window.ReadableStream && window.fetch;
+    if (useStream) {
+      // Cevap cümle cümle gelir: ilk cümle gelir gelmez seslendirmeye başlanır, gerisi arkadan eklenir.
+      var lang = tuLenaEl.value === "tr" ? "tr" : "de", say = [], entry = null, sp = null;
+      tuPostStream(req, function (sent) {
+        if (seq !== tuSeq) return;
+        var g = { lang: lang, text: str(sent, 320), speak: true };
+        if (!g.text) return;
+        if (!say.length) {
+          tuTim.reply = Date.now(); tuTim.stream = true;
+          entry = { r: "t", say: say, dbg: null };
+          tu.log.push(entry); tu.log = tu.log.slice(-40);
+          tuStreaming = true;
+          if (tuSpeakEl.checked) sp = tuSpeaker(tuAfterSpeech);
+        }
+        say.push(g);
+        tuRender();
+        if (sp) sp.push(g);
+      }).then(function (res) {
+        if (seq !== tuSeq) return;
+        if (!say.length) throw new Error("empty");
+        tuTim.full = Date.now(); tuTimShow();
+        if (entry && res && res.debug) entry.dbg = res.debug;
+        tuApply({ say: say, phase: "talk", focus: null, parent: null, target: "", memo: "", eval: {}, skills: [] }, ms, phaseBefore, true);
+        tuBusy = false; tuStreaming = false;
+        tuSave(); tuBusyUi(); tuRenderProfile();
+        if (sp) sp.end(); else tuAfterSpeech();
+      }).catch(fail);
+      return;
+    }
+    tuPost(req).then(function (j) {
       if (seq !== tuSeq) return;
       tuTim.reply = Date.now();
       if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");
@@ -1271,15 +1357,7 @@
       tuBusy = false;
       tuSave(); tuBusyUi(); tuRenderProfile();
       tuSpeakSegs(say, tuAfterSpeech);
-    }).catch(function (e) {
-      if (seq !== tuSeq) return;
-      // Gönderilemeyen cevabı geri al; yazılan metin kaybolmasın.
-      if (kind === "answer" || kind === "hint") { tu.log.pop(); if (kind === "answer") tuIn.value = text; }
-      tuBusy = false;
-      tuErrEl.textContent = tuError(e) + (e && e.debug && tuDebugEl.checked ? "\n" + tuDbgText(e.debug, true) : "");
-      tuErrEl.style.whiteSpace = "pre-wrap";
-      tuBusyUi();
-    });
+    }).catch(fail);
   }
 
   function tuSubmit() {

@@ -72,7 +72,7 @@ function styleRules(style, tr) {
   ];
 }
 
-function freePrompt(lena, style) {
+function freePrompt(lena, style, plain) {
   const tr = lena === "tr";
   const L = tr ? "tr" : "de";
   return [
@@ -83,9 +83,13 @@ function freePrompt(lena, style) {
       : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
     ...styleRules(style, tr),
     "",
-    "Return JSON exactly like:",
-    '{"say":[{"lang":"' + L + '","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
-    'Every segment must have lang "' + L + '" and speak true. Always keep phase "talk", skills [] and memo "".',
+    ...(plain
+      ? ["Reply with ONLY the words you say aloud: plain text, no JSON, no markdown, no emojis, no stage directions, no speaker label."]
+      : [
+        "Return JSON exactly like:",
+        '{"say":[{"lang":"' + L + '","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
+        'Every segment must have lang "' + L + '" and speak true. Always keep phase "talk", skills [] and memo "".',
+      ]),
   ].join("\n");
 }
 
@@ -210,6 +214,134 @@ async function probe(prov, text) {
   }
 }
 
+// ---- Akışlı serbest sohbet: cevap cümle cümle gönderilir (SSE), istemci ilk cümleyi hemen seslendirir. ----
+const ABBR = /(\b\d+|\b(z\.B|bzw|usw|ca|Dr|Hr|Fr|Nr|vs|etc|Prof|St|bkz|Sn|vb|örn))\.$/i;
+function cleanSpoken(t) {
+  return String(t).replace(/[*_`#>~]+/g, "").replace(/^\s*(Lena|Assistant)\s*:\s*/i, "").replace(/\s+/g, " ").trim().slice(0, 320);
+}
+// Biriken metinden tamamlanmış cümleleri ayırır. ilk=true: henüz hiçbir şey gönderilmedi (ilk parça virgülde de bölünebilir).
+function takeSentences(buf, ilk) {
+  const out = [];
+  let start = 0, m;
+  const re = /[.!?…]+["'”’)\]]*(?=\s)/g;
+  while ((m = re.exec(buf))) {
+    const end = m.index + m[0].length;
+    const cand = buf.slice(start, end).trim();
+    if (m[0] === "." && ABBR.test(cand)) continue;
+    if (cand.length < 12) continue;   // çok kısa: sonrakiyle birleşsin
+    out.push(cand);
+    start = end;
+  }
+  let rest = buf.slice(start);
+  if (ilk && !out.length) {   // ilk parçayı erken başlat: uzun cümlede ilk virgülde böl
+    const k = /[,;:]\s/.exec(rest.slice(34));
+    if (k) {
+      const cut = 34 + k.index + 1;
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut);
+    }
+  }
+  return { out, rest: rest.replace(/^\s+/, "") };
+}
+
+async function streamFree(res, body, provs, sysPrompt, userMsg, dbg) {
+  const t0 = Date.now();
+  const deadline = t0 + 28000;
+  const tried = [];
+  let started = false, nSent = 0, lastErr = "empty_reply", lastStatus = 0;
+  const send = (o) => { res.write("data: " + JSON.stringify(o) + "\n\n"); };
+  const begin = () => {
+    if (started) return;
+    started = true;
+    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
+    if (res.flushHeaders) res.flushHeaders();
+  };
+  for (let i = 0; i < provs.length; i++) {
+    const prov = provs[i];
+    const isLast = i === provs.length - 1;
+    const left = deadline - Date.now();
+    if (left < 3000) break;
+    const ctrl = new AbortController();
+    let timer = setTimeout(() => ctrl.abort(), isLast ? left : Math.min(left - 8000, 13000));   // ilk cümle için süre sınırı
+    try {
+      const r = await fetch(prov.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
+        body: JSON.stringify({
+          model: prov.model, ...prov.extra, temperature: 0.6, max_tokens: STYLE_TOKENS[body.style], stream: true,
+          messages: [{ role: "system", content: sysPrompt }, { role: "user", content: userMsg }],
+        }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) {
+        clearTimeout(timer);
+        lastStatus = r.status; lastErr = "upstream";
+        let snippet = "";
+        try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+        console.error("llm stream http " + r.status + " via=" + prov.name + " " + snippet);
+        tried.push(prov.name + ":http" + r.status);
+        if (r.status === 429 && isLast) return res.status(429).json({ error: "upstream", status: 429 });
+        continue;
+      }
+      const dec = new TextDecoder();
+      let sse = "", pending = "", full = "", finish = null, got = false, refused = false, ttft = 0;
+      const emit = (sent) => {
+        const t = cleanSpoken(sent);
+        if (!t) return true;
+        if (!started && !isLast && looksRefused(t)) return false;   // ilk cümle ret: çıktı vermeden yedeğe geç
+        begin(); send({ s: t }); nSent++; full += (full ? " " : "") + t;
+        return true;
+      };
+      outer:
+      for await (const chunk of r.body) {
+        sse += dec.decode(chunk, { stream: true });
+        let nl;
+        while ((nl = sse.indexOf("\n")) >= 0) {
+          const line = sse.slice(0, nl).trim(); sse = sse.slice(nl + 1);
+          if (!line.startsWith("data:")) continue;
+          const d = line.slice(5).trim();
+          if (d === "[DONE]") continue;
+          let j; try { j = JSON.parse(d); } catch (e) { continue; }
+          const ch = j && j.choices && j.choices[0];
+          if (!ch) continue;
+          if (ch.finish_reason) finish = ch.finish_reason;
+          if (ch.delta && ch.delta.refusal && !started && !isLast) { refused = true; break outer; }
+          const piece = ch.delta && typeof ch.delta.content === "string" ? ch.delta.content : "";
+          if (!piece) continue;
+          if (!got) { got = true; ttft = Date.now() - t0; clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), Math.max(1000, deadline - Date.now())); }
+          pending += piece;
+          const t = takeSentences(pending, nSent === 0);
+          pending = t.rest;
+          for (const sent of t.out) { if (!emit(sent)) { refused = true; break outer; } }
+        }
+      }
+      clearTimeout(timer);
+      if (!refused && pending.trim()) { if (!emit(pending)) refused = true; }
+      if (!refused && finish === "content_filter" && !started && !isLast) refused = true;
+      if (refused) { tried.push(prov.name + ":refused"); lastErr = "refused"; console.error("llm stream refused via=" + prov.name); try { ctrl.abort(); } catch (e) { /* yoksay */ } continue; }
+      if (!nSent) { tried.push(prov.name + ":empty"); lastErr = "empty_reply"; console.error("llm stream empty via=" + prov.name); continue; }
+      console.log("llm stream ok via=" + prov.name + " ttft=" + ttft + " ms=" + (Date.now() - t0) + " sents=" + nSent);
+      const done = { done: true };
+      if (dbg) done.debug = { ms: Date.now() - t0, finish, refusal: null, raw: full.slice(0, 500), via: prov.name, tried };
+      send(done);
+      return res.end();
+    } catch (e) {
+      clearTimeout(timer);
+      lastErr = "timeout_or_network";
+      tried.push(prov.name + ":" + ((e && e.name) || "error"));
+      console.error("llm stream error via=" + prov.name + " " + (e && e.name));
+      if (started) {   // yarım kaldı: eldeki cümleler geçerli, istemci onlarla devam eder
+        try { send({ err: lastErr }); res.end(); } catch (e2) { /* yoksay */ }
+        return;
+      }
+    }
+  }
+  if (started) { try { res.end(); } catch (e) { /* yoksay */ } return; }
+  const errOut = { error: lastErr, status: lastStatus };
+  if (dbg) errOut.debug = { via: provs[provs.length - 1].name, tried };
+  return res.status(lastErr === "timeout_or_network" ? 504 : 502).json(errOut);
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -232,7 +364,7 @@ module.exports = async function handler(req, res) {
   if (!body) return res.status(400).json({ error: "bad_request" });
   if (body.adult) provs = provs.slice().reverse();   // 18+ açıksa sıra tersine: önce Venice, DeepSeek yedek
   const dbg = raw.debug === true;
-  const probeP = dbg && !body.start && !body.hint ? probe(provs[0], body.learner) : null;
+  const probeP = dbg && raw.stream !== true && !body.start && !body.hint ? probe(provs[0], body.learner) : null;
   let lastDbg = null;
 
   const ctx = {
@@ -257,15 +389,17 @@ module.exports = async function handler(req, res) {
     ctx.focus = ctx.parent = ctx.target = ctx.memo = ctx.counts = ctx.difficulty = ctx.profile = ctx.due = undefined;
     ctx.current_phase = undefined; ctx.hint_requested = undefined; ctx.response_time_ms = undefined;
   }
+  const plain = raw.stream === true && body.free && !body.hint;   // akışlı serbest sohbet: düz metin cevap
   const userMsg = body.free
     ? (body.start
       ? "SESSION START. Greet the user casually in one short sentence and ask how they are. Context: " + JSON.stringify(ctx)
-      : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the user's latest message. Reply with the JSON.")
+      : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the user's latest message. Reply with " + (plain ? "only the words you say aloud." : "the JSON."))
     : body.start
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const sysPrompt = body.free ? freePrompt(body.lena, body.style) : SYSTEM + (body.tr ? "" : NO_TR);
+  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain) : SYSTEM + (body.tr ? "" : NO_TR);
+  if (plain) return streamFree(res, body, provs, sysPrompt, userMsg, dbg);
   const mkPayload = function (prov) {
     return JSON.stringify({
       model: prov.model,
