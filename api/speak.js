@@ -4,7 +4,7 @@
 //   DEEPGRAM_VOICE     Almanca ses (varsayılan flux-janine-de). Kadın: janine, nadine, sonja, verena, magdalena (Avusturya), leonie (İsviçre). Erkek: benjamin, moritz, tobias, sven, rolf, christian, yannick.
 //   DEEPGRAM_VOICE_TR  Türkçe ses (varsayılan flux-zeynep-tr). Kadın: zeynep, dilek, ecem, gizem. Erkek: emre, mehmet, serkan.
 //   DEEPGRAM_EXPRESSIVITY  -2 (sakin) ile 2 (canlı) arası tam sayı (beta). Boşsa 0.
-//   Sağlayıcı seçimi uygulamadan gelir (provider: "venice" ise Venice xAI TTS, TUTOR_API_KEY ile).
+//   Sağlayıcı seçimi uygulamadan gelir (provider: "google" ise Google WaveNet, GOOGLE_TTS_API_KEY ile).
 // Flux çalışmazsa Almanca için eski Aura-2 sesine (aura-2-elara-de) geçilir.
 
 const FLUX_URL = "https://api.deepgram.com/v2/speak";
@@ -17,25 +17,34 @@ const VOICES = {
   tr: ["dilek", "ecem", "emre", "gizem", "mehmet", "serkan", "zeynep"],
 };
 
-// Venice AI (xAI TTS v1): tüm sesler Almanca ve Türkçe dahil 20 dili konuşur. Anahtar: TUTOR_API_KEY (aynı Venice anahtarı).
-const VENICE_URL = "https://api.venice.ai/api/v1/audio/speech";
-const VENICE_MODEL = "tts-xai-v1";
-const VENICE_VOICES = ["ara", "eve", "rex", "sal", "leo"];
+// Google Cloud Text-to-Speech (WaveNet). Anahtar: GOOGLE_TTS_API_KEY (Cloud Text-to-Speech API açık olmalı).
+const GOOGLE_URL = "https://texttospeech.googleapis.com/v1/text:synthesize";
+const G_VOICES = {
+  de: ["A", "B", "C", "D", "E", "F", "G", "H"].map(function (x) { return "de-DE-Wavenet-" + x; }),
+  tr: ["A", "B", "C", "D", "E"].map(function (x) { return "tr-TR-Wavenet-" + x; }),
+};
+const G_DEFAULT = { de: "de-DE-Wavenet-F", tr: "tr-TR-Wavenet-A" };
 
-async function veniceSynth(key, voice, text, lang) {
-  const r = await fetch(VENICE_URL, {
+async function googleSynth(key, voice, text, lang) {
+  const r = await fetch(GOOGLE_URL + "?key=" + encodeURIComponent(key), {
     method: "POST",
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: VENICE_MODEL, input: text, voice, response_format: "mp3", language: lang }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      input: { text },
+      voice: { languageCode: lang === "tr" ? "tr-TR" : "de-DE", name: voice },
+      audioConfig: { audioEncoding: "MP3" },
+    }),
     signal: AbortSignal.timeout(12000),
   });
   if (!r.ok) {
     let snippet = "";
     try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
-    console.error("venice tts http " + r.status + " " + voice + " " + snippet);
+    console.error("google tts http " + r.status + " " + voice + " " + snippet);
     return { status: r.status };
   }
-  return { buf: Buffer.from(await r.arrayBuffer()) };
+  const j = await r.json();
+  if (!j || !j.audioContent) return { status: 0 };
+  return { buf: Buffer.from(j.audioContent, "base64") };
 }
 
 function pick(lang, asked) {
@@ -80,24 +89,24 @@ module.exports = async function handler(req, res) {
   let b = req.body;
   if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } }
   b = b || {};
-  const venice = b.provider === "venice";
-  const key = venice ? process.env.TUTOR_API_KEY : process.env.DEEPGRAM_API_KEY;
+  const google = b.provider === "google";
+  const key = google ? process.env.GOOGLE_TTS_API_KEY : process.env.DEEPGRAM_API_KEY;
   if (!key) return res.status(503).json({ error: "no_key" });
   const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
   const lang = b.lang === "tr" ? "tr" : "de";
   const expr = Number.isInteger(b.expressivity) ? Math.max(-2, Math.min(2, b.expressivity)) : undefined;
 
-  if (venice) {
+  if (google) {
     try {
-      const v = VENICE_VOICES.includes(b.voice) ? b.voice : "ara";
-      const out = await veniceSynth(key, v, text, lang);
+      const v = G_VOICES[lang].includes(b.voice) ? b.voice : G_DEFAULT[lang];
+      const out = await googleSynth(key, v, text, lang);
       if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
       res.setHeader("Content-Type", "audio/mpeg");
       res.setHeader("Cache-Control", "no-store");
       return res.status(200).send(out.buf);
     } catch (e) {
-      console.error("venice tts error", e && e.message);
+      console.error("google tts error", e && e.message);
       return res.status(502).json({ error: "tts_failed" });
     }
   }

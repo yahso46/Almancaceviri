@@ -24,6 +24,7 @@ Bu depodaki bir dosyayı değiştirip `main` dalına kaydedersen Vercel siteyi k
 Bunlar koda yazılmaz. Vercel > Project > Settings > Environment Variables bölümünde durur:
 
 - `DEEPGRAM_API_KEY`: Sohbet bölümündeki Lena'nın Almanca sesi (Deepgram Aura-2). Yoksa ya da hata verirse telefonun sesi okur. İsteğe bağlı `DEEPGRAM_VOICE`: ses seçimi, varsayılan `aura-2-elara-de` (kadın: elara, aurelia, lara, kara, viktoria; erkek: julius, fabian).
+- `GOOGLE_TTS_API_KEY`: İsteğe bağlı. Sohbette "Ses servisi" menüsünden Google (WaveNet) seçilirse Lena bu anahtarla konuşur (Google Cloud > Text-to-Speech API açık olmalı).
 - `APP_PASSWORD`: sitenin ortak şifresi. Değiştirmek için değeri güncelle ve yeniden deploy et. Eski şifreyle açılmış tarayıcılar şifre ekranına döner.
 
 Şifre ekranı `gate.js`, kontrol `lib/auth.js` ve `api/login.js` içindedir.
