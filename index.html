@@ -59,6 +59,7 @@
   .tmsg { max-width: 92%; padding: 10px 12px; border-radius: 14px; line-height: 1.35; overflow-wrap: anywhere; }
   .tmsg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; font-size: 1.05rem; }
   .tmsg.her { align-self: flex-start; background: #232b36; border-bottom-left-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
+  .tmsg .dbg { font-size: .78rem; color: var(--muted); white-space: pre-wrap; border-top: 1px dashed #3a4452; padding-top: 6px; }
   .tmsg.her .row { display: flex; gap: 8px; align-items: flex-start; }
   .tmsg.her .row .t { flex: 1; }
   .tmsg .de .t { font-size: 1.15rem; font-weight: 600; }
@@ -229,6 +230,7 @@
         <label><input type="checkbox" id="tuHands" checked> Eller serbest: Lena bitince mikrofon kendiliğinden açılır</label>
         <label><input type="checkbox" id="tuAuto" checked> Sustuğunda cevabı otomatik gönder</label>
         <label><input type="checkbox" id="tuSpeak" checked> Lena sesli konuşsun</label>
+        <label><input type="checkbox" id="tuDebug"> Tanı: Lena reddederse nedenini göster</label>
       </div>
     </section>
 
@@ -664,7 +666,27 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak");
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug");
+  try { tuDebugEl.checked = localStorage.getItem("almanca.dbg") === "1"; } catch (e) { /* yoksay */ }
+  tuDebugEl.addEventListener("change", function () { try { localStorage.setItem("almanca.dbg", tuDebugEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } tuRender(); });
+  function tuDbgText(d, showRaw) {
+    if (!d) return "";
+    var L = ["🔍 Tanı"];
+    if (d.http) L.push("DeepSeek hata kodu: " + d.http + (d.raw ? " · " + d.raw : ""));
+    else {
+      L.push("Lena (bizim talimatla): bitiş=" + (d.finish || "?") + (d.refusal ? " · DeepSeek reddi: " + d.refusal : ""));
+      if (d.finish === "content_filter") L.push("→ DeepSeek'in içerik filtresi devreye girdi.");
+      if (showRaw && d.raw) L.push("Ham cevap: " + d.raw.slice(0, 200));
+    }
+    var p = d.probe;
+    if (p) {
+      if (p.http) L.push("Sade deneme: hata kodu " + p.http);
+      else if (p.error) L.push("Sade deneme yapılamadı (" + p.error + ")");
+      else L.push("Sade deneme (talimatsız): bitiş=" + (p.finish || "?") + " → " + (p.text || "(boş cevap)"));
+      L.push("Okuma: ikisi de reddediyorsa model reddediyor. Sade deneme cevap verip Lena vermiyorsa bizim talimat yönlendiriyor.");
+    }
+    return L.join("\n");
+  }
   var tuProfList = $("tuProfList"), tuProfSum = $("tuProfSum");
   var TU_PHASES = { talk: "Sohbet", diagnose: "Küçük bir kontrol", drill: "Mini egzersiz", build: "Cümleyi büyütüyoruz", combine: "Parçaları birleştiriyoruz", "return": "Konuşmaya dönüyoruz", verify: "Pekiştirme" };
   var TU_FREE = { talk: 1, "return": 1, verify: 1, combine: 1 };          // serbest konuşma aşamaları: kalıcılık puanı buradan artar
@@ -814,7 +836,7 @@
       body: JSON.stringify(body)
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) { var e = new Error(j.error || "http_" + r.status); e.status = j.status || r.status; e.code = j.error; throw e; }
+        if (!r.ok) { var e = new Error(j.error || "http_" + r.status); e.status = j.status || r.status; e.code = j.error; e.debug = j.debug || null; throw e; }
         return j;
       });
     });
@@ -839,6 +861,7 @@
           var lang = g.lang === "tr" ? "tr-TR" : "de-DE";
           d.appendChild(row(g.text, lang, (g.lang === "tr" ? "tr" : "de") + (g.speak ? "" : " mute"), false));
         });
+        if (m.dbg && tuDebugEl.checked) { var dd = document.createElement("div"); dd.className = "dbg"; dd.textContent = tuDbgText(m.dbg); d.appendChild(dd); }
       }
       tuLogEl.appendChild(d);
     });
@@ -940,7 +963,7 @@
     tu.counts = n;
     tu.phase = j.phase; tu.focus = j.focus || null; tu.parent = j.parent || null;
     tu.target = j.target || ""; tu.memo = j.memo || "";
-    tu.log.push({ r: "t", say: j.say });
+    tu.log.push({ r: "t", say: j.say, dbg: j.debug || null });
     tu.log = tu.log.slice(-40);
   }
 
@@ -956,7 +979,8 @@
     tuPost({
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
-      difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory()
+      difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
+      debug: tuDebugEl.checked
     }).then(function (j) {
       if (seq !== tuSeq) return;
       if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");
@@ -975,7 +999,8 @@
       // Gönderilemeyen cevabı geri al; yazılan metin kaybolmasın.
       if (kind === "answer" || kind === "hint") { tu.log.pop(); if (kind === "answer") tuIn.value = text; }
       tuBusy = false;
-      tuErrEl.textContent = tuError(e);
+      tuErrEl.textContent = tuError(e) + (e && e.debug && tuDebugEl.checked ? "\n" + tuDbgText(e.debug, true) : "");
+      tuErrEl.style.whiteSpace = "pre-wrap";
       tuBusyUi();
     });
   }

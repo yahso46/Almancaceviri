@@ -122,6 +122,37 @@ function cleanBody(b) {
   return out;
 }
 
+// Tani modu: ayni mesaji bizim talimat olmadan, sade bir istemle DeepSeek'e gonderir.
+// Boylece ret bizim talimattan mi yoksa modelin kendisinden mi geliyor gorulur.
+async function probe(key, text) {
+  if (!text) return null;
+  try {
+    const r = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+      body: JSON.stringify({
+        model: "deepseek-chat",
+        temperature: 0.6,
+        max_tokens: 150,
+        messages: [
+          { role: "system", content: "You are a friendly conversation partner for an adult who is learning German. Reply in 1-2 short German sentences." },
+          { role: "user", content: text },
+        ],
+      }),
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!r.ok) return { http: r.status };
+    const d = await r.json();
+    const c = d && d.choices && d.choices[0];
+    return {
+      finish: (c && c.finish_reason) || null,
+      text: String((c && c.message && c.message.content) || "").slice(0, 300),
+    };
+  } catch (e) {
+    return { error: (e && e.name) || "error" };
+  }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -142,6 +173,9 @@ module.exports = async function handler(req, res) {
   const raw = req.body && typeof req.body === "object" ? req.body : {};
   const body = cleanBody(raw);
   if (!body) return res.status(400).json({ error: "bad_request" });
+  const dbg = raw.debug === true;
+  const probeP = dbg && !body.start && !body.hint ? probe(key, body.learner) : null;
+  let lastDbg = null;
 
   const ctx = {
     start: body.start,
@@ -186,22 +220,32 @@ module.exports = async function handler(req, res) {
         let snippet = "";
         try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
         console.error("deepseek http " + r.status + " " + snippet);
+        lastDbg = { http: r.status, raw: snippet };
         if (r.status === 429) return res.status(429).json({ error: "upstream", status: 429 });
         if (r.status >= 400 && r.status < 500) break;
         continue;
       }
       const data = await r.json();
       const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      const ch0 = data && data.choices && data.choices[0];
+      lastDbg = {
+        finish: (ch0 && ch0.finish_reason) || null,
+        refusal: (ch0 && ch0.message && ch0.message.refusal) || null,
+        raw: typeof content === "string" ? content.slice(0, 500) : null,
+      };
       if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; console.error("deepseek empty content"); continue; }
       let parsed;
       try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; console.error("deepseek non-json content"); continue; }
       const out = cleanTurn(parsed, body);
       if (!out) { lastErr = "bad_turn"; console.error("deepseek bad turn"); continue; }
+      if (dbg) out.debug = Object.assign({}, lastDbg, { probe: probeP ? await probeP : null });
       return res.status(200).json(out);
     } catch (e) {
       lastErr = "timeout_or_network";
       console.error("deepseek fetch error " + (e && e.name));
     }
   }
-  return res.status(lastErr === "timeout_or_network" ? 504 : 502).json({ error: lastErr, status: lastStatus });
+  const errOut = { error: lastErr, status: lastStatus };
+  if (dbg) errOut.debug = Object.assign({}, lastDbg, { probe: probeP ? await probeP : null });
+  return res.status(lastErr === "timeout_or_network" ? 504 : 502).json(errOut);
 };
