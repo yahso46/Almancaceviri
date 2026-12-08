@@ -94,3 +94,91 @@ function cleanResult(p, req) {
   let note = s(p.note, 200);
   let tr = s(p.tr, 300);
   const alt = s(p.alt, 250);
+  if (!complete) {
+    correct = false;   // istemci "Doğrusu" satırını gösterir
+    if (!note) note = "Sadece kalıbı söyledin. Kalıpla kendi cümleni kur.";
+    if (words(fixed).join(" ") === words(req.sentence).join(" ") && alt) fixed = alt;
+  }
+  return {
+    ok: uses && correct && distinct && complete,
+    uses, correct, distinct, complete,
+    fixed,
+    tr: s(p.tr, 300),
+    note,
+    alt,
+    alt_tr: s(p.alt_tr, 250),
+  };
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ error: "method_not_allowed" });
+  }
+  if (!require("../lib/auth").guard(req, res)) return;
+
+  const key = process.env.DEEPSEEK_API_KEY;
+  if (!key) return res.status(500).json({ error: "no_key" });
+
+  const origin = req.headers.origin;
+  if (origin) {
+    let ok = false;
+    try { ok = new URL(origin).host === req.headers.host; } catch (e) { ok = false; }
+    if (!ok) return res.status(403).json({ error: "forbidden" });
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const r0 = cleanReq(body);
+  if (!r0) return res.status(400).json({ error: "bad_request" });
+
+  const ctx = r0.mode === "check"
+    ? { pattern: r0.pattern, learner_sentence: r0.sentence, earlier_sentences: r0.earlier }
+    : r0.mode === "models"
+      ? { pattern: r0.pattern, earlier_sentences: r0.earlier }
+      : { pattern: r0.pattern, level: r0.level, earlier_sentences: r0.earlier };
+
+  const payload = JSON.stringify({
+    model: "deepseek-chat",
+    temperature: 0.4,
+    max_tokens: 600,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: r0.mode === "check" ? CHECK_SYSTEM : r0.mode === "models" ? MODELS_SYSTEM : IDEA_SYSTEM },
+      { role: "user", content: JSON.stringify(ctx) + "\nReply with the JSON." },
+    ],
+  });
+
+  let lastErr = "empty_reply", lastStatus = 0;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+        body: payload,
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!r.ok) {
+        lastStatus = r.status;
+        lastErr = "upstream";
+        let snippet = "";
+        try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+        console.error("deepseek http " + r.status + " " + snippet);
+        if (r.status === 429) return res.status(429).json({ error: "upstream", status: 429 });
+        if (r.status >= 400 && r.status < 500) break;
+        continue;
+      }
+      const data = await r.json();
+      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; continue; }
+      let parsed;
+      try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; continue; }
+      const out = cleanResult(parsed, r0);
+      if (!out) { lastErr = "bad_result"; continue; }
+      return res.status(200).json(out);
+    } catch (e) {
+      lastErr = "timeout_or_network";
+      console.error("deepseek fetch error " + (e && e.name));
+    }
+  }
+  return res.status(lastErr === "timeout_or_network" ? 504 : 502).json({ error: lastErr, status: lastStatus });
+};

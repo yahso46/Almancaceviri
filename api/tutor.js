@@ -127,6 +127,7 @@ module.exports = async function handler(req, res) {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "method_not_allowed" });
   }
+  if (!require("../lib/auth").guard(req, res)) return;
 
   const key = process.env.DEEPSEEK_API_KEY;
   if (!key) return res.status(500).json({ error: "no_key" });
