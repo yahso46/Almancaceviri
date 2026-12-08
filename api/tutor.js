@@ -207,6 +207,7 @@ module.exports = async function handler(req, res) {
   });
 
   let lastErr = "empty_reply", lastStatus = 0;
+  const t0 = Date.now();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const r = await fetch(prov.url, {
@@ -229,7 +230,9 @@ module.exports = async function handler(req, res) {
       const data = await r.json();
       const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
       const ch0 = data && data.choices && data.choices[0];
+      console.log("llm ok ms=" + (Date.now() - t0));
       lastDbg = {
+        ms: Date.now() - t0,
         finish: (ch0 && ch0.finish_reason) || null,
         refusal: (ch0 && ch0.message && ch0.message.refusal) || null,
         raw: typeof content === "string" ? content.slice(0, 500) : null,

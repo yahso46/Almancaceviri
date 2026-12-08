@@ -674,7 +674,7 @@
     var L = ["🔍 Tanı"];
     if (d.http) L.push("Servis hata kodu: " + d.http + (d.raw ? " · " + d.raw : ""));
     else {
-      L.push("Lena (bizim talimatla): bitiş=" + (d.finish || "?") + (d.refusal ? " · servis reddi: " + d.refusal : ""));
+      L.push("Lena (bizim talimatla): " + (d.ms ? Math.round(d.ms / 100) / 10 + " sn, " : "") + "bitiş=" + (d.finish || "?") + (d.refusal ? " · servis reddi: " + d.refusal : ""));
       if (d.finish === "content_filter") L.push("→ Servisin içerik filtresi devreye girdi.");
       if (showRaw && d.raw) L.push("Ham cevap: " + d.raw.slice(0, 200));
     }
