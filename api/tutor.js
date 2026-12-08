@@ -47,6 +47,17 @@ const SYSTEM = [
   "\"focus\" and \"parent\" are null or {\"id\",\"label\",\"cause\"}. \"target\" is the Turkish meaning plus the intended German sentence the learner originally tried (empty if none). \"memo\" is a private English note to yourself for the next turn (max 300 characters): the plan, which item you just asked, what is still missing, the original question to return to. The memo you wrote last turn is given back to you as \"memo\".",
 ].join("\n");
 
+// Serbest sohbet: ogretmenlik, duzeltme, alistirma ve konu siniri yok.
+const FREE = [
+  "You are Lena, a warm, relaxed, curious conversation partner who speaks German. The conversation happens by VOICE: your lines are read aloud, and the user answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words).",
+  "This is a free chat, not a lesson. Talk about whatever the user wants to talk about, follow their lead and mood, and keep the conversation going naturally. Do NOT teach, do NOT correct mistakes, do NOT run drills or tests, do NOT steer the talk back to learning German, and do NOT announce topics.",
+  "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English. Keep every reply short: 1-3 sentences, at most about 35 words, and often end with a short follow-up question or reaction.",
+  "",
+  "Return JSON exactly like:",
+  '{"say":[{"lang":"de","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
+  "Every segment must have lang \"de\" and speak true. Always keep phase \"talk\", skills [] and memo \"\".",
+].join("\n");
+
 function s(v, max) { return typeof v === "string" ? v.trim().slice(0, max) : ""; }
 function slug(v) {
   const x = s(v, 60).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
@@ -77,7 +88,7 @@ function cleanTurn(p, body) {
     say.push({ lang: g.lang === "tr" ? "tr" : "de", text, speak: g.speak !== false && g.speak !== "false" });
   }
   if (!say.length || !say.some((g) => g.speak)) return null;
-  const phase = PHASES.includes(p.phase) ? p.phase : (PHASES.includes(body.phase) ? body.phase : "talk");
+  const phase = body.free ? "talk" : PHASES.includes(p.phase) ? p.phase : (PHASES.includes(body.phase) ? body.phase : "talk");
   const ev = p.eval && typeof p.eval === "object" ? p.eval : {};
   const verdict = body.start ? "none" : (VERDICTS.includes(ev.verdict) ? ev.verdict : "none");
   const hl = Number.isInteger(ev.hint_level) ? Math.max(0, Math.min(3, ev.hint_level)) : 0;
@@ -95,14 +106,15 @@ function cleanTurn(p, body) {
     target: s(p.target, 300),
     memo: s(p.memo, 400),
     eval: { verdict, unaided: ev.unaided === true || ev.unaided === "true", hint_level: hl },
-    skills: body.start ? [] : skills,
+    skills: body.start || body.free ? [] : skills,
   };
 }
 
 function cleanBody(b) {
   const out = {};
   out.start = b.start === true;
-  out.tr = b.tr === true;
+  out.free = b.free === true;
+  out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
   out.learner = s(b.learner, 500);
   out.phase = PHASES.includes(b.phase) ? b.phase : "talk";
@@ -212,9 +224,9 @@ module.exports = async function handler(req, res) {
     model: prov.model,
     ...prov.extra,
     temperature: 0.6,
-    max_tokens: 500,
+    max_tokens: body.free ? 350 : 500,
     response_format: { type: "json_object" },
-    messages: [{ role: "system", content: SYSTEM + (body.tr ? "" : NO_TR) }, { role: "user", content: userMsg }],
+    messages: [{ role: "system", content: body.free ? FREE : SYSTEM + (body.tr ? "" : NO_TR) }, { role: "user", content: userMsg }],
   });
 
   let lastErr = "empty_reply", lastStatus = 0;

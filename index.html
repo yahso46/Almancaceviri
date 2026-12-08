@@ -230,6 +230,7 @@
         <label><input type="checkbox" id="tuHands" checked> Eller serbest: Lena bitince mikrofon kendiliğinden açılır</label>
         <label><input type="checkbox" id="tuAuto" checked> Sustuğunda cevabı otomatik gönder</label>
         <label><input type="checkbox" id="tuSpeak" checked> Lena sesli konuşsun</label>
+        <label><input type="checkbox" id="tuTeach"> Öğretmen modu: Lena hata düzeltsin ve alıştırma yaptırsın (kapalıyken serbest sohbet, konu sınırı yok)</label>
         <label><input type="checkbox" id="tuTr"> Lena Türkçe de yazsın ve konuşsun (kapalıyken sadece Almanca, daha hızlı)</label>
         <label><input type="checkbox" id="tuDebug"> Tanı: Lena reddederse nedenini göster</label>
       </div>
@@ -667,7 +668,9 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr");
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach");
+  try { tuTeachEl.checked = localStorage.getItem("almanca.teach") === "1"; } catch (e) { /* yoksay */ }
+  tuTeachEl.addEventListener("change", function () { try { localStorage.setItem("almanca.teach", tuTeachEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
   try { tuTrEl.checked = localStorage.getItem("almanca.tr") === "1"; } catch (e) { /* yoksay */ }
   tuTrEl.addEventListener("change", function () { try { localStorage.setItem("almanca.tr", tuTrEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
   try { tuDebugEl.checked = localStorage.getItem("almanca.dbg") === "1"; } catch (e) { /* yoksay */ }
@@ -983,7 +986,7 @@
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
-      debug: tuDebugEl.checked, tr: tuTrEl.checked
+      debug: tuDebugEl.checked, tr: tuTrEl.checked, free: !tuTeachEl.checked
     }).then(function (j) {
       if (seq !== tuSeq) return;
       if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");
