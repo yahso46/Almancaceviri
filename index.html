@@ -239,6 +239,26 @@
         <label><input type="checkbox" id="tuAuto" checked> Sustuğunda cevabı otomatik gönder</label>
         <label><input type="checkbox" id="tuSpeak" checked> Lena sesli konuşsun</label>
         <div class="tuvoice" style="display:grid;gap:8px;margin:8px 0">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Ses servisi</span>
+            <select id="tuTts" aria-label="Ses servisi" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+              <option value="deepgram">Deepgram (Flux)</option>
+              <option value="venice">Venice (xAI, daha ucuz)</option>
+            </select></div>
+          <div id="tuVnRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><span>Venice ses</span>
+            <select id="tuVoiceVn" aria-label="Venice ses" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+              <optgroup label="Kadın">
+                <option value="ara">Ara (sıcak, samimi)</option>
+                <option value="eve">Eve (enerjik)</option>
+              </optgroup>
+              <optgroup label="Erkek">
+                <option value="rex">Rex (net, kendinden emin)</option>
+                <option value="sal">Sal (dengeli)</option>
+                <option value="leo">Leo (güçlü, İngiliz aksanı)</option>
+              </optgroup>
+            </select>
+            <button type="button" class="sec" id="tuVnTestDe">Dinle (Almanca)</button>
+            <button type="button" class="sec" id="tuVnTestTr">Dinle (Türkçe)</button></div>
+          <div id="tuDgRows" style="display:grid;gap:8px">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Almanca ses</span>
             <select id="tuVoiceDe" aria-label="Almanca ses" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
               <optgroup label="Kadın">
@@ -283,6 +303,7 @@
               <option value="1">Canlı</option>
               <option value="2">Çok canlı</option>
             </select></div>
+          </div>
         </div>
         <label><input type="checkbox" id="tuTeach"> Öğretmen modu: Lena hata düzeltsin ve alıştırma yaptırsın (kapalıyken serbest sohbet, konu sınırı yok)</label>
         <label><input type="checkbox" id="tuTr"> Lena Türkçe de yazsın ve konuşsun (kapalıyken sadece Almanca, daha hızlı)</label>
@@ -723,11 +744,18 @@
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
   var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuLangEl = $("tuLang"),
-      tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl]].forEach(function (p) {
+      tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
+      tuTtsEl = $("tuTts"), tuVoiceVnEl = $("tuVoiceVn");
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceVn", tuVoiceVnEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
+  function tuTtsView() {
+    var vn = tuTtsEl.value === "venice";
+    $("tuVnRow").style.display = vn ? "flex" : "none";
+    $("tuDgRows").style.display = vn ? "none" : "grid";
+  }
+  tuTtsEl.addEventListener("change", tuTtsView); tuTtsView();
   try { var ml = localStorage.getItem("almanca.mic"); if (ml === "tr-TR" || ml === "de-DE") tuLangEl.value = ml; } catch (e) { /* yoksay */ }
   try { var ll = localStorage.getItem("almanca.lena"); if (ll === "tr" || ll === "de") tuLenaEl.value = ll; } catch (e) { /* yoksay */ }
   tuLenaEl.addEventListener("change", function () { try { localStorage.setItem("almanca.lena", tuLenaEl.value); } catch (e) { /* yoksay */ } });
@@ -959,7 +987,8 @@
   function dgFetch(text, lang) {
     return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
       text: text, lang: lang === "tr" ? "tr" : "de",
-      voice: lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value,
+      provider: tuTtsEl.value === "venice" ? "venice" : "deepgram",
+      voice: tuTtsEl.value === "venice" ? tuVoiceVnEl.value : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
       expressivity: parseInt(tuExprEl.value, 10) || 0
     }) })
       .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); })
@@ -992,6 +1021,8 @@
   }
   $("tuVoiceDeTest").addEventListener("click", function () { tuPreview("de"); });
   $("tuVoiceTrTest").addEventListener("click", function () { tuPreview("tr"); });
+  $("tuVnTestDe").addEventListener("click", function () { tuPreview("de"); });
+  $("tuVnTestTr").addEventListener("click", function () { tuPreview("tr"); });
 
   // Lena'nın cümlelerini sırayla okur; bitince done çağrılır. Başka bir seslendirme araya girerse zincir durur.
   function tuSpeakSegs(segs, done) {
