@@ -89,6 +89,7 @@ module.exports = async function handler(req, res) {
   let b = req.body;
   if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } }
   b = b || {};
+  const t0 = Date.now();
   const google = b.provider === "google";
   const key = google ? process.env.GOOGLE_TTS_API_KEY : process.env.DEEPGRAM_API_KEY;
   if (!key) return res.status(503).json({ error: "no_key" });
@@ -102,6 +103,7 @@ module.exports = async function handler(req, res) {
       const v = G_VOICES[lang].includes(b.voice) ? b.voice : G_DEFAULT[lang];
       const out = await googleSynth(key, v, text, lang);
       if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
+      console.log("tts ok google ms=" + (Date.now() - t0) + " chars=" + text.length);
       res.setHeader("Content-Type", "audio/mpeg");
       res.setHeader("Cache-Control", "no-store");
       return res.status(200).send(out.buf);
@@ -115,6 +117,7 @@ module.exports = async function handler(req, res) {
     let out = await synth(key, pick(lang, b.voice), text, expr);
     if (!out.buf && lang === "de") out = await synth(key, AURA_FALLBACK, text, undefined);   // Flux olmazsa eski Aura-2
     if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
+    console.log("tts ok deepgram ms=" + (Date.now() - t0) + " chars=" + text.length);
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).send(out.buf);

@@ -219,6 +219,7 @@
       </div>
       <div id="tuLog" class="tulog" aria-live="polite"></div>
       <p id="tuErr" role="alert"></p>
+      <div id="tuTime" style="font-size:.78rem;opacity:.75;margin:2px 0"></div>
       <div class="compose">
         <button type="button" class="ibtn big" id="tuMic" aria-label="Söyleyerek cevapla">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg>
@@ -792,7 +793,7 @@
   try { tuTrEl.checked = localStorage.getItem("almanca.tr") === "1"; } catch (e) { /* yoksay */ }
   tuTrEl.addEventListener("change", function () { try { localStorage.setItem("almanca.tr", tuTrEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
   try { tuDebugEl.checked = localStorage.getItem("almanca.dbg") === "1"; } catch (e) { /* yoksay */ }
-  tuDebugEl.addEventListener("change", function () { try { localStorage.setItem("almanca.dbg", tuDebugEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } tuRender(); });
+  tuDebugEl.addEventListener("change", function () { try { localStorage.setItem("almanca.dbg", tuDebugEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } tuRender(); if (typeof tuTimShow === "function") tuTimShow(); });
   function tuDbgText(d, showRaw) {
     if (!d) return "";
     var L = ["🔍 Tanı"];
@@ -818,6 +819,7 @@
   var TU_GAPS = [20 * 60000, 86400000, 3 * 86400000, 7 * 86400000, 14 * 86400000];   // 20 dk, 1, 3, 7, 14 gün
   var tu = null, tuSkills = {}, tuResults = [];
   var tuBusy = false, tuSeq = 0, tuAskedAt = 0;
+  var tuTimSil = 0;
   var tuDict = null, tuDictOn = false, tuAcc = "", tuSilence = null, tuStopping = false, tuHeard = false, tuNoSpeech = false;
 
   function tuFresh() { return { log: [], phase: "talk", focus: null, parent: null, target: "", memo: "", counts: { streak: 0, items: 0, hints: 0, errors: 0 } }; }
@@ -1060,7 +1062,16 @@
     }
     document.addEventListener("pointerdown", go, true); document.addEventListener("keydown", go, true);
   })();
-  function dgFetch(text, lang) {
+  var tuTim = {};
+  function tuTimShow() {
+    var el = $("tuTime"); if (!el) return;
+    if (!tuDebugEl.checked || !tuTim.sent) { el.textContent = ""; return; }
+    function sec(a, b) { return (a && b) ? (Math.round((b - a) / 100) / 10) + " sn" : "?"; }
+    el.textContent = "⏱ yapay zeka: " + sec(tuTim.sent, tuTim.reply) + " · ses üretimi: " + sec(tuTim.reply, tuTim.ttsReady) +
+      " · çalma başlangıcı: " + sec(tuTim.ttsReady, tuTim.play) + " · cevap→ses toplam: " + sec(tuTim.reply, tuTim.play) +
+      (tuTim.silence ? " · susma→gönderme: " + sec(tuTim.silence, tuTim.sent) : "");
+  }
+  function dgFetch(text, lang, first) {
     return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
       text: text, lang: lang === "tr" ? "tr" : "de",
       provider: tuTtsEl.value === "google" ? "google" : "deepgram",
@@ -1068,7 +1079,7 @@
       expressivity: parseInt(tuExprEl.value, 10) || 0
     }) })
       .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); })
-      .then(function (b) { return URL.createObjectURL(b); })
+      .then(function (b) { if (first && !tuTim.ttsReady) { tuTim.ttsReady = Date.now(); tuTimShow(); } return URL.createObjectURL(b); })
       .catch(function () { return null; });
   }
   function dgPlay(url, ok, fail, meta) {
@@ -1080,6 +1091,7 @@
       a.onerror = function () { a.onended = null; a.onerror = null; fin(fail); };
       a.onplaying = function () {
         a.onplaying = null;
+        if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now(); tuTimShow(); }
         if (meta) avSpeak(meta.text, meta.lang, a.duration && isFinite(a.duration) ? a.duration * 1000 : 0);
       };
       guard = setTimeout(function () { stopDg(); fin(ok); }, 30000);   // bazı telefonlarda onended gelmez
@@ -1111,7 +1123,7 @@
     var id = ++ttsId;
     if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
     stopDg();
-    var pre = list.map(function (g) { return dgFetch(g.text, g.lang); });   // tüm parçaları önceden hazırla (Almanca ve Türkçe Deepgram sesiyle, olmazsa telefon sesi)
+    var pre = list.map(function (g, ix) { return dgFetch(g.text, g.lang, ix === 0); });   // tüm parçaları önceden hazırla (Almanca ve Türkçe Deepgram sesiyle, olmazsa telefon sesi)
     (function next(i) {
       if (id !== ttsId) return;
       if (i >= list.length) { if (done) done(); return; }
@@ -1125,7 +1137,7 @@
         var u = new SpeechSynthesisUtterance(g.text);
         u.lang = g.lang === "tr" ? "tr-TR" : "de-DE"; u.rate = 0.95;
         u.onend = go;
-        u.onstart = function () { avSpeak(g.text, g.lang, 0); };
+        u.onstart = function () { if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now(); tuTim.ttsReady = tuTim.ttsReady || tuTim.play; tuTimShow(); } avSpeak(g.text, g.lang, 0); };
         u.onerror = function (ev) {
           var er = ev && ev.error;
           if (id === ttsId && (er === "language-unavailable" || er === "voice-unavailable")) {
@@ -1178,6 +1190,7 @@
     var ms = kind === "answer" && tuAskedAt ? Math.min(now - tuAskedAt, 120000) : 0;
     if (kind === "answer") tu.log.push({ r: "u", text: text });
     else if (kind === "hint") tu.log.push({ r: "u", hint: true, text: "" });
+    tuTim = { sent: Date.now(), silence: tuTimSil }; tuTimSil = 0;
     tuBusy = true; tuErrEl.textContent = "";
     tuBusyUi();
     tuPost({
@@ -1187,6 +1200,7 @@
       debug: tuDebugEl.checked, adult: tuAdultEl.checked, style: tuStyleEl.value, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
     }).then(function (j) {
       if (seq !== tuSeq) return;
+      tuTim.reply = Date.now();
       if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");
       var say = j.say.map(function (g) { return { lang: g.lang === "tr" ? "tr" : "de", text: str(g.text, 320), speak: g.speak !== false }; }).filter(function (g) { return g.text; });
       if (!say.length) throw new Error("empty");
@@ -1370,7 +1384,7 @@
         if (m.is_final) { if (t) finals = (finals + " " + t).trim(); interim = ""; } else interim = t;
         var all = collapseRepeats((finals + " " + interim).split(/\s+/).filter(Boolean)).join(" ");
         if (all && all !== shown) {   // yazı değiştiyse sessizlik sayacını yeniden başlat
-          shown = all; tuIn.value = all; tuHeard = true;
+          shown = all; tuIn.value = all; tuHeard = true; tuTimSil = Date.now();
           clearTimeout(idle); tuClearSilence();
           tuSilence = setTimeout(tuSilenceDone, 1000);
         }
@@ -1392,7 +1406,7 @@
       for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript + " ";
       got = collapseRepeats(t.split(/\s+/).filter(Boolean)).join(" ");
       tuIn.value = (tuAcc + " " + got).trim();
-      tuHeard = true;
+      tuHeard = true; tuTimSil = Date.now();
       tuClearSilence();
       tuSilence = setTimeout(tuSilenceDone, 1000);
     };
@@ -1456,6 +1470,12 @@
         fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(function () { /* yoksay */ });
       });
     }, 1500);
+    setInterval(function () {   // Sohbet sekmesi açıkken fonksiyonlar uyumasın (soğuk başlangıç 1 sn'ye kadar gecikme ekler)
+      if (document.hidden || curTab !== "tutor") return;
+      ["/api/tutor", "/api/speak", "/api/stt-token"].forEach(function (u) {
+        fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(function () { /* yoksay */ });
+      });
+    }, 4 * 60 * 1000);
   })();
   tuSpeakEl.addEventListener("change", tuSave);
 
