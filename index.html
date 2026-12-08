@@ -1070,7 +1070,7 @@
       tuIn.value = (tuAcc + " " + got).trim();
       tuHeard = true;
       tuClearSilence();
-      tuSilence = setTimeout(tuSilenceDone, 500);
+      tuSilence = setTimeout(tuSilenceDone, 1000);
     };
     r.onerror = function (ev) {
       if (r !== tuDict) return;
