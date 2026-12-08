@@ -51,7 +51,8 @@ const SYSTEM = [
 const FREE = [
   "You are Lena, a warm, relaxed, curious conversation partner who speaks German. The conversation happens by VOICE: your lines are read aloud, and the user answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words).",
   "This is a free chat, not a lesson. Talk about whatever the user wants to talk about, follow their lead and mood, and keep the conversation going naturally. Do NOT teach, do NOT correct mistakes, do NOT run drills or tests, do NOT steer the talk back to learning German, and do NOT announce topics.",
-  "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English. Keep every reply short: 1-3 sentences, at most about 35 words, and often end with a short follow-up question or reaction.",
+  "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
+  "Talk like a real person in a casual voice chat: ONE short sentence, at most TWO, about 8-15 words in total. React naturally and briefly (for example 'Ach so!', 'Echt?', 'Verstehe.', 'Das klingt gut.'). No lists, no long explanations, no summaries, no speeches. Do not ask a question in every reply; often a short reaction is enough.",
   "",
   "Return JSON exactly like:",
   '{"say":[{"lang":"de","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
@@ -216,7 +217,9 @@ module.exports = async function handler(req, res) {
     due: body.due,
     history: body.history,
   };
-  if (body.free) {   // serbest sohbette profil, odak, alistirma bilgisi gerekmez: daha az token, daha hizli cevap
+  if (body.free) {   // serbest sohbette (son 6 mesaj yeter)
+    ctx.history = (ctx.history || []).slice(-6);
+    // serbest sohbette profil, odak, alistirma bilgisi gerekmez: daha az token, daha hizli cevap
     ctx.focus = ctx.parent = ctx.target = ctx.memo = ctx.counts = ctx.difficulty = ctx.profile = ctx.due = undefined;
     ctx.current_phase = undefined; ctx.hint_requested = undefined; ctx.response_time_ms = undefined;
   }
@@ -232,7 +235,7 @@ module.exports = async function handler(req, res) {
     model: prov.model,
     ...prov.extra,
     temperature: 0.6,
-    max_tokens: body.free ? 350 : 500,
+    max_tokens: body.free ? 160 : 500,
     response_format: { type: "json_object" },
     messages: [{ role: "system", content: body.free ? FREE : SYSTEM + (body.tr ? "" : NO_TR) }, { role: "user", content: userMsg }],
   });
