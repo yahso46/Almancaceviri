@@ -336,8 +336,8 @@
             <option value="browser">Tarayıcı (bip sesi çıkar)</option>
           </select></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Mikrofon yükseltme</span>
-          <input type="range" id="tuGain" min="1" max="8" step="0.5" value="2" aria-label="Mikrofon yükseltme" style="flex:1;min-width:140px">
-          <span id="tuGainVal" style="min-width:2.5em">2x</span></div>
+          <input type="range" id="tuGain" min="1" max="16" step="0.5" value="4" aria-label="Mikrofon yükseltme" style="flex:1;min-width:140px">
+          <span id="tuGainVal" style="min-width:2.5em">4x</span></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Sohbet tarzı</span>
           <select id="tuStyle" aria-label="Sohbet tarzı" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
             <option value="short">Kısa cümleler (hızlı)</option>
@@ -1512,7 +1512,7 @@
         if (ac.state === "suspended") ac.resume();
         var gn = ac.createGain(); gn.gain.value = parseFloat(tuGainEl.value) || 1;
         var cp = ac.createDynamicsCompressor();
-        cp.threshold.value = -18; cp.knee.value = 12; cp.ratio.value = 6; cp.attack.value = 0.003; cp.release.value = 0.2;
+        cp.threshold.value = -26; cp.knee.value = 18; cp.ratio.value = 10; cp.attack.value = 0.003; cp.release.value = 0.2;
         var dest = ac.createMediaStreamDestination();
         ac.createMediaStreamSource(stream).connect(gn); gn.connect(cp); cp.connect(dest);
         an = ac.createAnalyser(); an.fftSize = 512; cp.connect(an);
