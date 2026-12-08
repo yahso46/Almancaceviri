@@ -896,8 +896,8 @@
     }
     document.addEventListener("pointerdown", go, true); document.addEventListener("keydown", go, true);
   })();
-  function dgFetch(text) {
-    return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text }) })
+  function dgFetch(text, lang) {
+    return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text, lang: lang === "tr" ? "tr" : "de" }) })
       .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); })
       .then(function (b) { return URL.createObjectURL(b); })
       .catch(function () { return null; });
@@ -923,7 +923,7 @@
     var id = ++ttsId;
     if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
     stopDg();
-    var pre = list.map(function (g) { return g.lang === "tr" ? null : dgFetch(g.text); });   // Almanca parçaları önceden hazırla
+    var pre = list.map(function (g) { return dgFetch(g.text, g.lang); });   // tüm parçaları önceden hazırla (Almanca ve Türkçe Deepgram sesiyle, olmazsa telefon sesi)
     (function next(i) {
       if (id !== ttsId) return;
       if (i >= list.length) { if (done) done(); return; }

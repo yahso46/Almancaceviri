@@ -1,9 +1,43 @@
-// Vercel serverless function: Almanca metni Deepgram Aura-2 sesiyle mp3'e çevirir (Sohbet bölümündeki Lena için).
+// Vercel serverless function: metni Deepgram Flux TTS sesiyle mp3'e çevirir (Sohbet bölümündeki Lena için).
 // Anahtar yalnızca sunucuda durur: Vercel > Settings > Environment Variables > DEEPGRAM_API_KEY
-// İsteğe bağlı: DEEPGRAM_VOICE (varsayılan aura-2-elara-de). Kadın: elara, aurelia, lara, kara, viktoria. Erkek: julius, fabian.
+// İsteğe bağlı ayarlar:
+//   DEEPGRAM_VOICE     Almanca ses (varsayılan flux-janine-de). Kadın: janine, nadine, sonja, verena, magdalena (Avusturya), leonie (İsviçre). Erkek: benjamin, moritz, tobias, sven, rolf, christian, yannick.
+//   DEEPGRAM_VOICE_TR  Türkçe ses (varsayılan flux-zeynep-tr). Kadın: zeynep, dilek, ecem, gizem. Erkek: emre, mehmet, serkan.
+//   DEEPGRAM_EXPRESSIVITY  -2 (sakin) ile 2 (canlı) arası tam sayı (beta). Boşsa 0.
+// Flux çalışmazsa Almanca için eski Aura-2 sesine (aura-2-elara-de) geçilir.
 
-const API_URL = "https://api.deepgram.com/v1/speak";
-const DEFAULT_VOICE = "aura-2-elara-de";
+const FLUX_URL = "https://api.deepgram.com/v2/speak";
+const AURA_URL = "https://api.deepgram.com/v1/speak";
+const DEFAULTS = { de: "flux-janine-de", tr: "flux-zeynep-tr" };
+const AURA_FALLBACK = "aura-2-elara-de";
+
+function pick(lang) {
+  const wanted = (lang === "tr" ? process.env.DEEPGRAM_VOICE_TR : process.env.DEEPGRAM_VOICE) || "";
+  const flux = new RegExp("^flux-[a-z]+-" + lang + "$");
+  if (flux.test(wanted)) return wanted;
+  if (lang === "de" && /^aura-2-[a-z]+-de$/.test(wanted)) return wanted;
+  return DEFAULTS[lang];
+}
+
+async function synth(key, voice, text) {
+  const isFlux = voice.startsWith("flux-");
+  let url = (isFlux ? FLUX_URL : AURA_URL) + "?model=" + encodeURIComponent(voice) + "&encoding=mp3";
+  const ex = parseInt(process.env.DEEPGRAM_EXPRESSIVITY, 10);
+  if (isFlux && Number.isInteger(ex) && ex >= -2 && ex <= 2 && ex !== 0) url += "&expressivity=" + ex;
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Token " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout(isFlux ? 12000 : 10000),
+  });
+  if (!r.ok) {
+    let snippet = "";
+    try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+    console.error("deepgram tts http " + r.status + " " + voice + " " + snippet);
+    return { status: r.status };
+  }
+  return { buf: Buffer.from(await r.arrayBuffer()) };
+}
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -19,27 +53,15 @@ module.exports = async function handler(req, res) {
   if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } }
   const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
-
-  const wanted = process.env.DEEPGRAM_VOICE || "";
-  const voice = /^aura-2-[a-z]+-de$/.test(wanted) ? wanted : DEFAULT_VOICE;
+  const lang = b.lang === "tr" ? "tr" : "de";
 
   try {
-    const r = await fetch(API_URL + "?model=" + encodeURIComponent(voice) + "&encoding=mp3", {
-      method: "POST",
-      headers: { Authorization: "Token " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!r.ok) {
-      let snippet = "";
-      try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
-      console.error("deepgram tts http " + r.status, snippet);
-      return res.status(502).json({ error: "tts_failed", status: r.status });
-    }
-    const buf = Buffer.from(await r.arrayBuffer());
+    let out = await synth(key, pick(lang), text);
+    if (!out.buf && lang === "de") out = await synth(key, AURA_FALLBACK, text);   // Flux olmazsa eski Aura-2
+    if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Cache-Control", "no-store");
-    return res.status(200).send(buf);
+    return res.status(200).send(out.buf);
   } catch (e) {
     console.error("deepgram tts error", e && e.message);
     return res.status(502).json({ error: "tts_failed" });
