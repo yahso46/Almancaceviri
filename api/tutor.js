@@ -48,16 +48,24 @@ const SYSTEM = [
 ].join("\n");
 
 // Serbest sohbet: ogretmenlik, duzeltme, alistirma ve konu siniri yok.
-const FREE = [
-  "You are Lena, a warm, relaxed, curious conversation partner who speaks German. The conversation happens by VOICE: your lines are read aloud, and the user answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words).",
-  "This is a free chat, not a lesson. Talk about whatever the user wants to talk about, follow their lead and mood, and keep the conversation going naturally. Do NOT teach, do NOT correct mistakes, do NOT run drills or tests, do NOT steer the talk back to learning German, and do NOT announce topics.",
-  "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
-  "Talk like a real person in a casual voice chat: ONE short sentence, at most TWO, about 8-15 words in total. React naturally and briefly (for example 'Ach so!', 'Echt?', 'Verstehe.', 'Das klingt gut.'). No lists, no long explanations, no summaries, no speeches. Do not ask a question in every reply; often a short reaction is enough.",
-  "",
-  "Return JSON exactly like:",
-  '{"say":[{"lang":"de","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
-  "Every segment must have lang \"de\" and speak true. Always keep phase \"talk\", skills [] and memo \"\".",
-].join("\n");
+function freePrompt(lena) {
+  const tr = lena === "tr";
+  const L = tr ? "tr" : "de";
+  return [
+    "You are Lena, a warm, relaxed, curious conversation partner. The conversation happens by VOICE: your lines are read aloud, and the user answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words).",
+    "This is a free chat, not a lesson. Talk about whatever the user wants to talk about, follow their lead and mood, and keep the conversation going naturally. Do NOT teach, do NOT correct mistakes, do NOT run drills or tests, do NOT steer the talk back to learning German, and do NOT announce topics.",
+    tr
+      ? "Always answer in natural, simple, everyday TURKISH (spoken, casual style), even if the user writes German or English."
+      : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
+    "Talk like a real person in a casual voice chat: ONE short sentence, at most TWO, about 8-15 words in total. React naturally and briefly" +
+      (tr ? " (for example 'Ya öyle mi?', 'Anladım.', 'Çok güzel.', 'Vay be!')." : " (for example 'Ach so!', 'Echt?', 'Verstehe.', 'Das klingt gut.')."),
+    "No lists, no long explanations, no summaries, no speeches. Do not ask a question in every reply; often a short reaction is enough.",
+    "",
+    "Return JSON exactly like:",
+    '{"say":[{"lang":"' + L + '","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
+    'Every segment must have lang "' + L + '" and speak true. Always keep phase "talk", skills [] and memo "".',
+  ].join("\n");
+}
 
 function s(v, max) { return typeof v === "string" ? v.trim().slice(0, max) : ""; }
 function slug(v) {
@@ -85,8 +93,9 @@ function cleanTurn(p, body) {
     if (!g || typeof g !== "object") continue;
     const text = s(g.text, 320);
     if (!text) continue;
-    if (!body.tr && g.lang === "tr") continue;   // Turkce kapali: model yine de yazarsa at
-    say.push({ lang: g.lang === "tr" ? "tr" : "de", text, speak: g.speak !== false && g.speak !== "false" });
+    if (!body.free && !body.tr && g.lang === "tr") continue;   // ogretmen modu, Turkce kapali: model yine de yazarsa at
+    // serbest sohbette dil etiketi secilen dile sabitlenir (ses dogru secilsin)
+    say.push({ lang: body.free ? body.lena : (g.lang === "tr" ? "tr" : "de"), text, speak: g.speak !== false && g.speak !== "false" });
   }
   if (!say.length || !say.some((g) => g.speak)) return null;
   const phase = body.free ? "talk" : PHASES.includes(p.phase) ? p.phase : (PHASES.includes(body.phase) ? body.phase : "talk");
@@ -115,6 +124,7 @@ function cleanBody(b) {
   const out = {};
   out.start = b.start === true;
   out.free = b.free === true;
+  out.lena = b.lena === "tr" ? "tr" : "de";
   out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
   out.learner = s(b.learner, 500);
@@ -225,7 +235,7 @@ module.exports = async function handler(req, res) {
   }
   const userMsg = body.free
     ? (body.start
-      ? "SESSION START. Greet the user casually in one short German sentence and ask how they are. Context: " + JSON.stringify(ctx)
+      ? "SESSION START. Greet the user casually in one short sentence and ask how they are. Context: " + JSON.stringify(ctx)
       : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the user's latest message. Reply with the JSON.")
     : body.start
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
@@ -237,7 +247,7 @@ module.exports = async function handler(req, res) {
     temperature: 0.6,
     max_tokens: body.free ? 160 : 500,
     response_format: { type: "json_object" },
-    messages: [{ role: "system", content: body.free ? FREE : SYSTEM + (body.tr ? "" : NO_TR) }, { role: "user", content: userMsg }],
+    messages: [{ role: "system", content: body.free ? freePrompt(body.lena) : SYSTEM + (body.tr ? "" : NO_TR) }, { role: "user", content: userMsg }],
   });
 
   let lastErr = "empty_reply", lastStatus = 0;

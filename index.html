@@ -226,6 +226,10 @@
           <option value="de-DE">🎤 Almanca</option>
           <option value="tr-TR">🎤 Türkçe</option>
         </select>
+        <select id="tuLena" aria-label="Lena'nın dili" style="min-height:44px;border-radius:10px;padding:0 10px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit">
+          <option value="de">💬 Lena Almanca</option>
+          <option value="tr">💬 Lena Türkçe</option>
+        </select>
         <button class="sec" id="tuHint" type="button">İpucu / bilmiyorum</button>
         <button class="sec" id="tuRepeat" type="button">Tekrar dinle</button>
         <button class="sec" id="tuReset" type="button">Yeni konuşma</button>
@@ -719,14 +723,19 @@
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
   var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuLangEl = $("tuLang"),
-      tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr");
+      tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr");
   [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
   try { var ml = localStorage.getItem("almanca.mic"); if (ml === "tr-TR" || ml === "de-DE") tuLangEl.value = ml; } catch (e) { /* yoksay */ }
+  try { var ll = localStorage.getItem("almanca.lena"); if (ll === "tr" || ll === "de") tuLenaEl.value = ll; } catch (e) { /* yoksay */ }
+  tuLenaEl.addEventListener("change", function () { try { localStorage.setItem("almanca.lena", tuLenaEl.value); } catch (e) { /* yoksay */ } });
   tuLangEl.addEventListener("change", function () {
     try { localStorage.setItem("almanca.mic", tuLangEl.value); } catch (e) { /* yoksay */ }
+    // Mikrofon dili değişince Lena da aynı dilde konuşsun (ayrıca değiştirilebilir)
+    tuLenaEl.value = tuLangEl.value === "tr-TR" ? "tr" : "de";
+    try { localStorage.setItem("almanca.lena", tuLenaEl.value); } catch (e) { /* yoksay */ }
     if (tuDictOn) { tuFinishDict(false); tuStartDict(); }   // dinlerken dil değişirse yeni dille yeniden başla
   });
   try { tuTeachEl.checked = localStorage.getItem("almanca.teach") === "1"; } catch (e) { /* yoksay */ }
@@ -1063,7 +1072,7 @@
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
-      debug: tuDebugEl.checked, tr: tuTrEl.checked, free: !tuTeachEl.checked
+      debug: tuDebugEl.checked, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
     }).then(function (j) {
       if (seq !== tuSeq) return;
       if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");
