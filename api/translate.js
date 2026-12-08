@@ -1,7 +1,7 @@
 // Vercel serverless function: Almanca -> Türkçe çeviri, yapay zeka servisi üzerinden.
 // API anahtarı yalnızca sunucuda durur: Vercel > Settings > Environment Variables > TUTOR_API_KEY
 
-const provider = require("../lib/llm");
+const llm = require("../lib/llm");
 
 const PAIRS = { "de-tr": ["German", "Turkish"], "tr-de": ["Turkish", "German"] };
 
@@ -38,9 +38,8 @@ module.exports = async function handler(req, res) {
   }
   if (!require("../lib/auth").guard(req, res)) return;
 
-  const prov = provider();
-  const key = prov.key;
-  if (!key) return res.status(500).json({ error: "no_key" });
+  const provs = llm.chain();
+  if (!provs.length) return res.status(500).json({ error: "no_key" });
 
   // Başka sitelerin bu uç noktayı kullanmasını engelle.
   const origin = req.headers.origin;
@@ -54,30 +53,42 @@ module.exports = async function handler(req, res) {
   const prompt = buildPrompt(body);
   if (!prompt) return res.status(400).json({ error: "bad_request" });
 
-  try {
-    const r = await fetch(prov.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-      body: JSON.stringify({
-        model: prov.model,
-        ...prov.extra,
-        temperature: 0.2,
-        max_tokens: 400,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: "You are a precise German-Turkish translator. Reply with valid JSON only." },
-          { role: "user", content: prompt },
-        ],
-      }),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!r.ok) return res.status(r.status === 429 ? 429 : 502).json({ error: "upstream", status: r.status });
-    const data = await r.json();
-    const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    let parsed;
-    try { parsed = JSON.parse(content); } catch (e) { return res.status(502).json({ error: "bad_upstream_json" }); }
-    return res.status(200).json({ translation: typeof parsed.translation === "string" ? parsed.translation : "" });
-  } catch (e) {
-    return res.status(504).json({ error: "timeout_or_network" });
+  let lastStatus = 0, lastErr = "timeout_or_network";
+  for (let i = 0; i < provs.length; i++) {
+    const prov = provs[i];
+    const isLast = i === provs.length - 1;
+    try {
+      const r = await fetch(prov.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
+        body: JSON.stringify({
+          model: prov.model,
+          ...prov.extra,
+          temperature: 0.2,
+          max_tokens: 400,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: "You are a precise German-Turkish translator. Reply with valid JSON only." },
+            { role: "user", content: prompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(isLast ? 15000 : 10000),
+      });
+      if (!r.ok) {
+        lastStatus = r.status; lastErr = "upstream";
+        console.error("llm http " + r.status + " via=" + prov.name);
+        if (r.status === 429 && isLast) return res.status(429).json({ error: "upstream", status: 429 });
+        continue;   // sıradaki servise geç
+      }
+      const data = await r.json();
+      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      let parsed;
+      try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_upstream_json"; continue; }
+      return res.status(200).json({ translation: typeof parsed.translation === "string" ? parsed.translation : "" });
+    } catch (e) {
+      lastErr = "timeout_or_network";
+      console.error("llm fetch error via=" + prov.name + " " + (e && e.name));
+    }
   }
+  return res.status(lastErr === "timeout_or_network" ? 504 : 502).json({ error: lastErr, status: lastStatus });
 };

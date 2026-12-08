@@ -1,7 +1,7 @@
 // Vercel serverless function: kalıpla kurulan cümleyi denetler / fikir verir (yapay zeka servisi).
 // API anahtarı yalnızca sunucuda durur: TUTOR_API_KEY
 
-const provider = require("../lib/llm");
+const llm = require("../lib/llm");
 
 const FLIRT_STYLE = [
   "This is an adults-only (18+) German-learning mode. The fictional speakers are consenting adults; do not generate sexual scenarios involving minors or ambiguous ages.",
@@ -117,9 +117,8 @@ module.exports = async function handler(req, res) {
   }
   if (!require("../lib/auth").guard(req, res)) return;
 
-  const prov = provider();
-  const key = prov.key;
-  if (!key) return res.status(500).json({ error: "no_key" });
+  const provs = llm.chain();
+  if (!provs.length) return res.status(500).json({ error: "no_key" });
 
   const origin = req.headers.origin;
   if (origin) {
@@ -138,49 +137,59 @@ module.exports = async function handler(req, res) {
       ? { pattern: r0.pattern, earlier_sentences: r0.earlier }
       : { pattern: r0.pattern, level: r0.level, earlier_sentences: r0.earlier };
 
-  const payload = JSON.stringify({
-    model: prov.model,
-    ...prov.extra,
-    temperature: 0.4,
-    max_tokens: 600,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: r0.mode === "check" ? CHECK_SYSTEM : r0.mode === "models" ? MODELS_SYSTEM : IDEA_SYSTEM },
-      { role: "user", content: JSON.stringify(ctx) + "\nReply with the JSON." },
-    ],
-  });
+  const mkPayload = function (prov) {
+    return JSON.stringify({
+      model: prov.model,
+      ...prov.extra,
+      temperature: 0.4,
+      max_tokens: 600,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: r0.mode === "check" ? CHECK_SYSTEM : r0.mode === "models" ? MODELS_SYSTEM : IDEA_SYSTEM },
+        { role: "user", content: JSON.stringify(ctx) + "\nReply with the JSON." },
+      ],
+    });
+  };
 
   let lastErr = "empty_reply", lastStatus = 0;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const r = await fetch(prov.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-        body: payload,
-        signal: AbortSignal.timeout(27000),
-      });
-      if (!r.ok) {
-        lastStatus = r.status;
-        lastErr = "upstream";
-        let snippet = "";
-        try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
-        console.error("llm http " + r.status + " " + snippet);
-        if (r.status === 429) return res.status(429).json({ error: "upstream", status: 429 });
-        if (r.status >= 400 && r.status < 500) break;
-        continue;
+  const deadline = Date.now() + 28000;
+  outer:
+  for (let i = 0; i < provs.length; i++) {
+    const prov = provs[i];
+    const isLast = i === provs.length - 1;
+    for (let attempt = 0; attempt < (isLast ? 2 : 1); attempt++) {
+      const left = deadline - Date.now();
+      if (left < 3000) break outer;
+      try {
+        const r = await fetch(prov.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
+          body: mkPayload(prov),
+          signal: AbortSignal.timeout(isLast ? left : Math.min(left - 8000, 13000)),
+        });
+        if (!r.ok) {
+          lastStatus = r.status;
+          lastErr = "upstream";
+          let snippet = "";
+          try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+          console.error("llm http " + r.status + " via=" + prov.name + " " + snippet);
+          if (r.status === 429 && isLast) return res.status(429).json({ error: "upstream", status: 429 });
+          if (r.status >= 400 && r.status < 500) break;
+          continue;
+        }
+        const data = await r.json();
+        const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; continue; }
+        let parsed;
+        try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; continue; }
+        const out = cleanResult(parsed, r0);
+        if (!out) { lastErr = "bad_result"; continue; }
+        return res.status(200).json(out);
+      } catch (e) {
+        lastErr = "timeout_or_network";
+        console.error("llm fetch error via=" + prov.name + " " + (e && e.name));
+        if (e && e.name === "TimeoutError") break;
       }
-      const data = await r.json();
-      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-      if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; continue; }
-      let parsed;
-      try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; continue; }
-      const out = cleanResult(parsed, r0);
-      if (!out) { lastErr = "bad_result"; continue; }
-      return res.status(200).json(out);
-    } catch (e) {
-      lastErr = "timeout_or_network";
-      console.error("llm fetch error " + (e && e.name));
-      if (e && e.name === "TimeoutError") break;
     }
   }
   return res.status(lastErr === "timeout_or_network" ? 504 : 502).json({ error: lastErr, status: lastStatus });

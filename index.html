@@ -782,6 +782,7 @@
   function tuDbgText(d, showRaw) {
     if (!d) return "";
     var L = ["🔍 Tanı"];
+    if (d.via) L.push("Cevaplayan servis: " + d.via + (d.tried && d.tried.length ? " (önce denenen: " + d.tried.join(", ") + ")" : ""));
     if (d.http) L.push("Servis hata kodu: " + d.http + (d.raw ? " · " + d.raw : ""));
     else {
       L.push("Lena (bizim talimatla): " + (d.ms ? Math.round(d.ms / 100) / 10 + " sn, " : "") + "bitiş=" + (d.finish || "?") + (d.refusal ? " · servis reddi: " + d.refusal : ""));

@@ -3,7 +3,8 @@
 // Sunucu durum tutmaz; istemci profili ve oturum durumunu her turda gönderir.
 // API anahtarı yalnızca sunucuda durur: TUTOR_API_KEY
 
-const provider = require("../lib/llm");
+const llm = require("../lib/llm");
+const looksRefused = llm.looksRefused;
 
 const PHASES = ["talk", "diagnose", "drill", "build", "combine", "return", "verify"];
 const VERDICTS = ["correct", "error", "asr", "none"];
@@ -193,9 +194,8 @@ module.exports = async function handler(req, res) {
   }
   if (!require("../lib/auth").guard(req, res)) return;
 
-  const prov = provider();
-  const key = prov.key;
-  if (!key) return res.status(500).json({ error: "no_key" });
+  const provs = llm.chain();
+  if (!provs.length) return res.status(500).json({ error: "no_key" });
 
   const origin = req.headers.origin;
   if (origin) {
@@ -208,7 +208,7 @@ module.exports = async function handler(req, res) {
   const body = cleanBody(raw);
   if (!body) return res.status(400).json({ error: "bad_request" });
   const dbg = raw.debug === true;
-  const probeP = dbg && !body.start && !body.hint ? probe(prov, body.learner) : null;
+  const probeP = dbg && !body.start && !body.hint ? probe(provs[0], body.learner) : null;
   let lastDbg = null;
 
   const ctx = {
@@ -241,60 +241,84 @@ module.exports = async function handler(req, res) {
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const payload = JSON.stringify({
-    model: prov.model,
-    ...prov.extra,
-    temperature: 0.6,
-    max_tokens: body.free ? 160 : 500,
-    response_format: { type: "json_object" },
-    messages: [{ role: "system", content: body.free ? freePrompt(body.lena) : SYSTEM + (body.tr ? "" : NO_TR) }, { role: "user", content: userMsg }],
-  });
+  const sysPrompt = body.free ? freePrompt(body.lena) : SYSTEM + (body.tr ? "" : NO_TR);
+  const mkPayload = function (prov) {
+    return JSON.stringify({
+      model: prov.model,
+      ...prov.extra,
+      temperature: 0.6,
+      max_tokens: body.free ? 160 : 500,
+      response_format: { type: "json_object" },
+      messages: [{ role: "system", content: sysPrompt }, { role: "user", content: userMsg }],
+    });
+  };
 
+  // Sırayla dener: DeepSeek; hata, zaman aşımı ya da ret olursa Venice. Toplam süre 30 sn işlev sınırının altında kalır.
   let lastErr = "empty_reply", lastStatus = 0;
   const t0 = Date.now();
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const r = await fetch(prov.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-        body: payload,
-        signal: AbortSignal.timeout(27000),   // servis yavaş; 30 sn işlev sınırına yakın tek deneme
-      });
-      if (!r.ok) {
-        lastStatus = r.status;
-        lastErr = "upstream";
-        let snippet = "";
-        try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
-        console.error("llm http " + r.status + " " + snippet);
-        lastDbg = { http: r.status, raw: snippet };
-        if (r.status === 429) return res.status(429).json({ error: "upstream", status: 429 });
-        if (r.status >= 400 && r.status < 500) break;
-        continue;
+  const deadline = t0 + 28000;
+  const tried = [];
+  outer:
+  for (let i = 0; i < provs.length; i++) {
+    const prov = provs[i];
+    const isLast = i === provs.length - 1;
+    for (let attempt = 0; attempt < (isLast ? 2 : 1); attempt++) {
+      const left = deadline - Date.now();
+      if (left < 3000) break outer;
+      try {
+        const r = await fetch(prov.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
+          body: mkPayload(prov),
+          signal: AbortSignal.timeout(isLast ? left : Math.min(left - 8000, 13000)),   // ilk servise sınırlı süre: yedeğe zaman kalsın
+        });
+        if (!r.ok) {
+          lastStatus = r.status;
+          lastErr = "upstream";
+          let snippet = "";
+          try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+          console.error("llm http " + r.status + " via=" + prov.name + " " + snippet);
+          lastDbg = { http: r.status, raw: snippet, via: prov.name, tried };
+          tried.push(prov.name + ":http" + r.status);
+          if (r.status === 429 && isLast) return res.status(429).json({ error: "upstream", status: 429 });
+          if (r.status >= 400 && r.status < 500) break;   // bu serviste olmaz, sıradakine geç
+          continue;
+        }
+        const data = await r.json();
+        const ch0 = data && data.choices && data.choices[0];
+        const content = ch0 && ch0.message && ch0.message.content;
+        console.log("llm ok via=" + prov.name + " ms=" + (Date.now() - t0));
+        lastDbg = {
+          ms: Date.now() - t0,
+          finish: (ch0 && ch0.finish_reason) || null,
+          refusal: (ch0 && ch0.message && ch0.message.refusal) || null,
+          raw: typeof content === "string" ? content.slice(0, 500) : null,
+          via: prov.name,
+          tried,
+        };
+        const filtered = (ch0 && ch0.finish_reason === "content_filter") || (ch0 && ch0.message && ch0.message.refusal);
+        if (filtered && !isLast) { tried.push(prov.name + ":filter"); lastErr = "refused"; console.error("llm refused via=" + prov.name + " (filter)"); break; }
+        if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; tried.push(prov.name + ":empty"); console.error("llm empty content via=" + prov.name); continue; }
+        let parsed;
+        try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; tried.push(prov.name + ":json"); console.error("llm non-json content via=" + prov.name); continue; }
+        const out = cleanTurn(parsed, body);
+        if (!out) { lastErr = "bad_turn"; tried.push(prov.name + ":turn"); console.error("llm bad turn via=" + prov.name); continue; }
+        if (!isLast && looksRefused((out.say || []).map(function (g) { return g && g.text; }).join(" "))) {
+          tried.push(prov.name + ":refused"); lastErr = "refused";
+          console.error("llm refused via=" + prov.name + " (text)");
+          break;   // aynı isteği sıradaki servise gönder
+        }
+        if (dbg) out.debug = Object.assign({}, lastDbg, { tried, probe: probeP ? await probeP : null });
+        return res.status(200).json(out);
+      } catch (e) {
+        lastErr = "timeout_or_network";
+        tried.push(prov.name + ":" + ((e && e.name) || "error"));
+        console.error("llm fetch error via=" + prov.name + " " + (e && e.name));
+        if (e && e.name === "TimeoutError") break;   // aynı serviste ikinci deneme süreyi aşar
       }
-      const data = await r.json();
-      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-      const ch0 = data && data.choices && data.choices[0];
-      console.log("llm ok ms=" + (Date.now() - t0));
-      lastDbg = {
-        ms: Date.now() - t0,
-        finish: (ch0 && ch0.finish_reason) || null,
-        refusal: (ch0 && ch0.message && ch0.message.refusal) || null,
-        raw: typeof content === "string" ? content.slice(0, 500) : null,
-      };
-      if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; console.error("llm empty content"); continue; }
-      let parsed;
-      try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; console.error("llm non-json content"); continue; }
-      const out = cleanTurn(parsed, body);
-      if (!out) { lastErr = "bad_turn"; console.error("llm bad turn"); continue; }
-      if (dbg) out.debug = Object.assign({}, lastDbg, { probe: probeP ? await probeP : null });
-      return res.status(200).json(out);
-    } catch (e) {
-      lastErr = "timeout_or_network";
-      console.error("llm fetch error " + (e && e.name));
-      if (e && e.name === "TimeoutError") break;   // ikinci deneme işlev süresini aşar
     }
   }
   const errOut = { error: lastErr, status: lastStatus };
-  if (dbg) errOut.debug = Object.assign({}, lastDbg, { probe: probeP ? await probeP : null });
+  if (dbg) errOut.debug = Object.assign({}, lastDbg, { tried, probe: probeP ? await probeP : null });
   return res.status(lastErr === "timeout_or_network" ? 504 : 502).json(errOut);
 };
