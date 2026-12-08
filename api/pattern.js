@@ -1,7 +1,7 @@
-// Vercel serverless function: kalıpla kurulan cümleyi denetler / fikir verir (DeepSeek).
-// API anahtarı yalnızca sunucuda durur: DEEPSEEK_API_KEY
+// Vercel serverless function: kalıpla kurulan cümleyi denetler / fikir verir (yapay zeka servisi).
+// API anahtarı yalnızca sunucuda durur: TUTOR_API_KEY
 
-const API_URL = "https://api.deepseek.com/chat/completions";
+const provider = require("../lib/llm");
 
 const FLIRT_STYLE = [
   "This is an adults-only (18+) German-learning mode. The fictional speakers are consenting adults; do not generate sexual scenarios involving minors or ambiguous ages.",
@@ -117,7 +117,8 @@ module.exports = async function handler(req, res) {
   }
   if (!require("../lib/auth").guard(req, res)) return;
 
-  const key = process.env.DEEPSEEK_API_KEY;
+  const prov = provider();
+  const key = prov.key;
   if (!key) return res.status(500).json({ error: "no_key" });
 
   const origin = req.headers.origin;
@@ -138,7 +139,7 @@ module.exports = async function handler(req, res) {
       : { pattern: r0.pattern, level: r0.level, earlier_sentences: r0.earlier };
 
   const payload = JSON.stringify({
-    model: "deepseek-chat",
+    model: prov.model,
     temperature: 0.4,
     max_tokens: 600,
     response_format: { type: "json_object" },
@@ -151,7 +152,7 @@ module.exports = async function handler(req, res) {
   let lastErr = "empty_reply", lastStatus = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await fetch(API_URL, {
+      const r = await fetch(prov.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: payload,
@@ -162,7 +163,7 @@ module.exports = async function handler(req, res) {
         lastErr = "upstream";
         let snippet = "";
         try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
-        console.error("deepseek http " + r.status + " " + snippet);
+        console.error("llm http " + r.status + " " + snippet);
         if (r.status === 429) return res.status(429).json({ error: "upstream", status: 429 });
         if (r.status >= 400 && r.status < 500) break;
         continue;
@@ -177,7 +178,7 @@ module.exports = async function handler(req, res) {
       return res.status(200).json(out);
     } catch (e) {
       lastErr = "timeout_or_network";
-      console.error("deepseek fetch error " + (e && e.name));
+      console.error("llm fetch error " + (e && e.name));
     }
   }
   return res.status(lastErr === "timeout_or_network" ? 504 : 502).json({ error: lastErr, status: lastStatus });

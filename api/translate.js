@@ -1,7 +1,7 @@
-// Vercel serverless function: Almanca -> Türkçe çeviri, DeepSeek üzerinden.
-// API anahtarı yalnızca sunucuda durur: Vercel > Settings > Environment Variables > DEEPSEEK_API_KEY
+// Vercel serverless function: Almanca -> Türkçe çeviri, yapay zeka servisi üzerinden.
+// API anahtarı yalnızca sunucuda durur: Vercel > Settings > Environment Variables > TUTOR_API_KEY
 
-const API_URL = "https://api.deepseek.com/chat/completions";
+const provider = require("../lib/llm");
 
 const PAIRS = { "de-tr": ["German", "Turkish"], "tr-de": ["Turkish", "German"] };
 
@@ -38,7 +38,8 @@ module.exports = async function handler(req, res) {
   }
   if (!require("../lib/auth").guard(req, res)) return;
 
-  const key = process.env.DEEPSEEK_API_KEY;
+  const prov = provider();
+  const key = prov.key;
   if (!key) return res.status(500).json({ error: "no_key" });
 
   // Başka sitelerin bu uç noktayı kullanmasını engelle.
@@ -54,11 +55,11 @@ module.exports = async function handler(req, res) {
   if (!prompt) return res.status(400).json({ error: "bad_request" });
 
   try {
-    const r = await fetch(API_URL, {
+    const r = await fetch(prov.url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
       body: JSON.stringify({
-        model: "deepseek-chat",
+        model: prov.model,
         temperature: 0.2,
         max_tokens: 400,
         response_format: { type: "json_object" },

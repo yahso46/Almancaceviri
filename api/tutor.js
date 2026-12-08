@@ -1,21 +1,9 @@
-// Vercel serverless function: konuşma temelli kişisel Almanca öğretmeni (DeepSeek).
+// Vercel serverless function: konuşma temelli kişisel Almanca öğretmeni (yapay zeka servisi).
 // Ders, ünite, sabit konu yok: öğrencinin konuşmadaki eksikleri bir sonraki eğitimi belirler.
 // Sunucu durum tutmaz; istemci profili ve oturum durumunu her turda gönderir.
-// API anahtarı yalnızca sunucuda durur: DEEPSEEK_API_KEY (ya da TUTOR_API_KEY)
+// API anahtarı yalnızca sunucuda durur: TUTOR_API_KEY
 
-const API_URL = "https://api.deepseek.com/chat/completions";
-// Saglayici: Vercel'de TUTOR_API_KEY tanimliysa Sohbet o servisi kullanir (OpenAI uyumlu), degilse DeepSeek.
-// TUTOR_API_URL ve TUTOR_MODEL ile adres ve model degistirilebilir.
-function provider() {
-  if (process.env.TUTOR_API_KEY) {
-    return {
-      key: process.env.TUTOR_API_KEY,
-      url: process.env.TUTOR_API_URL || "https://api.nsfwroleplay.cc/v1/chat/completions",
-      model: process.env.TUTOR_MODEL || "uncensored",
-    };
-  }
-  return { key: process.env.DEEPSEEK_API_KEY, url: API_URL, model: "deepseek-chat" };
-}
+const provider = require("../lib/llm");
 
 const PHASES = ["talk", "diagnose", "drill", "build", "combine", "return", "verify"];
 const VERDICTS = ["correct", "error", "asr", "none"];
@@ -134,7 +122,7 @@ function cleanBody(b) {
   return out;
 }
 
-// Tani modu: ayni mesaji bizim talimat olmadan, sade bir istemle DeepSeek'e gonderir.
+// Tani modu: ayni mesaji bizim talimat olmadan, sade bir istemle servise gonderir.
 // Boylece ret bizim talimattan mi yoksa modelin kendisinden mi geliyor gorulur.
 async function probe(prov, text) {
   if (!text) return null;
@@ -232,7 +220,7 @@ module.exports = async function handler(req, res) {
         lastErr = "upstream";
         let snippet = "";
         try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
-        console.error("deepseek http " + r.status + " " + snippet);
+        console.error("llm http " + r.status + " " + snippet);
         lastDbg = { http: r.status, raw: snippet };
         if (r.status === 429) return res.status(429).json({ error: "upstream", status: 429 });
         if (r.status >= 400 && r.status < 500) break;
@@ -246,16 +234,16 @@ module.exports = async function handler(req, res) {
         refusal: (ch0 && ch0.message && ch0.message.refusal) || null,
         raw: typeof content === "string" ? content.slice(0, 500) : null,
       };
-      if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; console.error("deepseek empty content"); continue; }
+      if (typeof content !== "string" || !content.trim()) { lastErr = "empty_reply"; console.error("llm empty content"); continue; }
       let parsed;
-      try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; console.error("deepseek non-json content"); continue; }
+      try { parsed = JSON.parse(content); } catch (e) { lastErr = "bad_json"; console.error("llm non-json content"); continue; }
       const out = cleanTurn(parsed, body);
-      if (!out) { lastErr = "bad_turn"; console.error("deepseek bad turn"); continue; }
+      if (!out) { lastErr = "bad_turn"; console.error("llm bad turn"); continue; }
       if (dbg) out.debug = Object.assign({}, lastDbg, { probe: probeP ? await probeP : null });
       return res.status(200).json(out);
     } catch (e) {
       lastErr = "timeout_or_network";
-      console.error("deepseek fetch error " + (e && e.name));
+      console.error("llm fetch error " + (e && e.name));
     }
   }
   const errOut = { error: lastErr, status: lastStatus };

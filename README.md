@@ -15,7 +15,7 @@ Bu depodaki bir dosyayı değiştirip `main` dalına kaydedersen Vercel siteyi k
 - `patterns.js`: 200 kalıp ve Türkçeleri
 - `scenes.js`: kalıpların örnek cümleleri
 - `scenes_tr.js`: örnek cümlelerin Türkçesi (Almanca kelime sırasıyla)
-- `api/translate.js`, `api/tutor.js`, `api/pattern.js`: DeepSeek'i çağıran sunucu fonksiyonları
+- `api/translate.js`, `api/tutor.js`, `api/pattern.js`: yapay zeka servisini (lib/llm.js) çağıran sunucu fonksiyonları
 - `api/speak.js`: Deepgram ile Almanca seslendirme (Sohbet)
 - `api/login.js`, `lib/auth.js`, `gate.js`: şifre ekranı ve kontrolü
 
@@ -23,10 +23,9 @@ Bu depodaki bir dosyayı değiştirip `main` dalına kaydedersen Vercel siteyi k
 
 Bunlar koda yazılmaz. Vercel > Project > Settings > Environment Variables bölümünde durur:
 
-- `DEEPSEEK_API_KEY`: DeepSeek anahtarı
 - `DEEPGRAM_API_KEY`: Sohbet bölümündeki Lena'nın Almanca sesi (Deepgram Aura-2). Yoksa ya da hata verirse telefonun sesi okur. İsteğe bağlı `DEEPGRAM_VOICE`: ses seçimi, varsayılan `aura-2-elara-de` (kadın: elara, aurelia, lara, kara, viktoria; erkek: julius, fabian).
 - `APP_PASSWORD`: sitenin ortak şifresi. Değiştirmek için değeri güncelle ve yeniden deploy et. Eski şifreyle açılmış tarayıcılar şifre ekranına döner.
 
 Şifre ekranı `gate.js`, kontrol `lib/auth.js` ve `api/login.js` içindedir.
 
-- `TUTOR_API_KEY` (isteğe bağlı): tanımlıysa Sohbet (Lena) DeepSeek yerine bu OpenAI uyumlu servisi kullanır. `TUTOR_API_URL` (varsayılan https://api.nsfwroleplay.cc/v1/chat/completions) ve `TUTOR_MODEL` (varsayılan `uncensored`) ile değiştirilebilir. Çeviri hâlâ DEEPSEEK_API_KEY kullanır.
+- `TUTOR_API_KEY`: yapay zeka servisinin anahtarı (çeviri, Sohbet ve kalıp işlevlerinin hepsi bunu kullanır; DeepSeek kullanılmaz). `TUTOR_API_URL` (varsayılan https://api.nsfwroleplay.cc/v1/chat/completions) ve `TUTOR_MODEL` (varsayılan `uncensored`) ile değiştirilebilir.

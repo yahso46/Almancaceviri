@@ -304,8 +304,8 @@
 
   function onTransError(e) {
     if (e.status === 429) { backoffUntil = Date.now() + 15000; transError = "Çeviri yavaşlatıldı, birkaç saniye bekleniyor."; }
-    else if (e.code === "no_key") transError = "Sunucuda DEEPSEEK_API_KEY tanımlı değil. Vercel ortam değişkenlerine ekleyip yeniden deploy et.";
-    else if (e.code === "upstream") transError = "DeepSeek isteği reddetti. API anahtarını ve bakiyeni kontrol et.";
+    else if (e.code === "no_key") transError = "Sunucuda TUTOR_API_KEY tanımlı değil. Vercel ortam değişkenlerine ekleyip yeniden deploy et.";
+    else if (e.code === "upstream") transError = "Yapay zeka servisi isteği reddetti. API anahtarını ve bakiyeni kontrol et.";
     else transError = "Çeviri alınamadı.";
     setError(transError);
   }
@@ -672,10 +672,10 @@
   function tuDbgText(d, showRaw) {
     if (!d) return "";
     var L = ["🔍 Tanı"];
-    if (d.http) L.push("DeepSeek hata kodu: " + d.http + (d.raw ? " · " + d.raw : ""));
+    if (d.http) L.push("Servis hata kodu: " + d.http + (d.raw ? " · " + d.raw : ""));
     else {
-      L.push("Lena (bizim talimatla): bitiş=" + (d.finish || "?") + (d.refusal ? " · DeepSeek reddi: " + d.refusal : ""));
-      if (d.finish === "content_filter") L.push("→ DeepSeek'in içerik filtresi devreye girdi.");
+      L.push("Lena (bizim talimatla): bitiş=" + (d.finish || "?") + (d.refusal ? " · servis reddi: " + d.refusal : ""));
+      if (d.finish === "content_filter") L.push("→ Servisin içerik filtresi devreye girdi.");
       if (showRaw && d.raw) L.push("Ham cevap: " + d.raw.slice(0, 200));
     }
     var p = d.probe;
@@ -825,8 +825,8 @@
 
   function tuError(e) {
     if (e && e.status === 429) return "Çok hızlı gidiyoruz, birkaç saniye bekle.";
-    if (e && e.code === "no_key") return "Sunucuda DEEPSEEK_API_KEY tanımlı değil.";
-    if (e && e.code === "upstream") return "DeepSeek isteği reddetti (kod " + (e.status || "?") + "). API anahtarını ve bakiyeni kontrol et.";
+    if (e && e.code === "no_key") return "Sunucuda TUTOR_API_KEY tanımlı değil.";
+    if (e && e.code === "upstream") return "Yapay zeka servisi isteği reddetti (kod " + (e.status || "?") + "). API anahtarını ve bakiyeni kontrol et.";
     return "Lena şu an cevap veremedi (" + ((e && (e.code || e.message)) || "bilinmeyen") + "). Aynı şeyi tekrar söyle ya da gönder.";
   }
   function tuPost(body) {
