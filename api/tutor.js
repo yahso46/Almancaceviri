@@ -59,6 +59,13 @@ function cleanSkill(o) {
   return { id, label: s(o.label, 60) || id, cause: s(o.cause, 160) };
 }
 
+// Ogrenci Turkceyi kapattiginda sistem istemine eklenen kural (en yuksek oncelik).
+const NO_TR =
+  "\n\nLANGUAGE OVERRIDE (highest priority, beats every rule above): the learner switched Turkish OFF. " +
+  "Every segment must have lang \"de\". Never write or speak Turkish: no translations, no Turkish explanations, no Turkish drill prompts. " +
+  "Give hints and explanations in very simple German only. For drills use short German prompts (a simple German question or a sentence to complete or change) " +
+  "instead of Turkish-to-German prompts. Keep every reply to 1-2 short German sentences.";
+
 function cleanTurn(p, body) {
   if (!p || typeof p !== "object" || !Array.isArray(p.say)) return null;
   const say = [];
@@ -66,6 +73,7 @@ function cleanTurn(p, body) {
     if (!g || typeof g !== "object") continue;
     const text = s(g.text, 320);
     if (!text) continue;
+    if (!body.tr && g.lang === "tr") continue;   // Turkce kapali: model yine de yazarsa at
     say.push({ lang: g.lang === "tr" ? "tr" : "de", text, speak: g.speak !== false && g.speak !== "false" });
   }
   if (!say.length || !say.some((g) => g.speak)) return null;
@@ -94,6 +102,7 @@ function cleanTurn(p, body) {
 function cleanBody(b) {
   const out = {};
   out.start = b.start === true;
+  out.tr = b.tr === true;
   out.hint = b.hint === true;
   out.learner = s(b.learner, 500);
   out.phase = PHASES.includes(b.phase) ? b.phase : "talk";
@@ -205,7 +214,7 @@ module.exports = async function handler(req, res) {
     temperature: 0.6,
     max_tokens: 500,
     response_format: { type: "json_object" },
-    messages: [{ role: "system", content: SYSTEM }, { role: "user", content: userMsg }],
+    messages: [{ role: "system", content: SYSTEM + (body.tr ? "" : NO_TR) }, { role: "user", content: userMsg }],
   });
 
   let lastErr = "empty_reply", lastStatus = 0;
