@@ -216,7 +216,15 @@ module.exports = async function handler(req, res) {
     due: body.due,
     history: body.history,
   };
-  const userMsg = body.start
+  if (body.free) {   // serbest sohbette profil, odak, alistirma bilgisi gerekmez: daha az token, daha hizli cevap
+    ctx.focus = ctx.parent = ctx.target = ctx.memo = ctx.counts = ctx.difficulty = ctx.profile = ctx.due = undefined;
+    ctx.current_phase = undefined; ctx.hint_requested = undefined; ctx.response_time_ms = undefined;
+  }
+  const userMsg = body.free
+    ? (body.start
+      ? "SESSION START. Greet the user casually in one short German sentence and ask how they are. Context: " + JSON.stringify(ctx)
+      : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the user's latest message. Reply with the JSON.")
+    : body.start
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 

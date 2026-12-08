@@ -222,6 +222,10 @@
         <button type="button" id="tuSend">Gönder</button>
       </div>
       <div class="tubtns">
+        <select id="tuLang" aria-label="Mikrofon dili" style="min-height:44px;border-radius:10px;padding:0 10px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit">
+          <option value="de-DE">🎤 Almanca</option>
+          <option value="tr-TR">🎤 Türkçe</option>
+        </select>
         <button class="sec" id="tuHint" type="button">İpucu / bilmiyorum</button>
         <button class="sec" id="tuRepeat" type="button">Tekrar dinle</button>
         <button class="sec" id="tuReset" type="button">Yeni konuşma</button>
@@ -668,7 +672,12 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach");
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuLangEl = $("tuLang");
+  try { var ml = localStorage.getItem("almanca.mic"); if (ml === "tr-TR" || ml === "de-DE") tuLangEl.value = ml; } catch (e) { /* yoksay */ }
+  tuLangEl.addEventListener("change", function () {
+    try { localStorage.setItem("almanca.mic", tuLangEl.value); } catch (e) { /* yoksay */ }
+    if (tuDictOn) { tuFinishDict(false); tuStartDict(); }   // dinlerken dil değişirse yeni dille yeniden başla
+  });
   try { tuTeachEl.checked = localStorage.getItem("almanca.teach") === "1"; } catch (e) { /* yoksay */ }
   tuTeachEl.addEventListener("change", function () { try { localStorage.setItem("almanca.teach", tuTeachEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
   try { tuTrEl.checked = localStorage.getItem("almanca.tr") === "1"; } catch (e) { /* yoksay */ }
@@ -1050,7 +1059,7 @@
   function tuRunDict() {
     var r = new SR(), got = "", failed = false;
     tuDict = r;
-    r.lang = "de-DE";
+    r.lang = tuLangEl.value || "de-DE";
     r.continuous = true;
     r.interimResults = true;
     r.onresult = function (ev) {
@@ -1061,7 +1070,7 @@
       tuIn.value = (tuAcc + " " + got).trim();
       tuHeard = true;
       tuClearSilence();
-      tuSilence = setTimeout(tuSilenceDone, 2000);
+      tuSilence = setTimeout(tuSilenceDone, 1100);
     };
     r.onerror = function (ev) {
       if (r !== tuDict) return;
@@ -1115,6 +1124,15 @@
   });
   tuHandsEl.addEventListener("change", tuSave);
   tuAutoEl.addEventListener("change", tuSave);
+  // Isitma: sunucu fonksiyonlari uykudaysa ilk cevap yavas gelir. Gecersiz bos istekler yapay zekaya ya da Deepgram'a gitmez.
+  (function warm() {
+    try { if (!localStorage.getItem("almanca.token")) return; } catch (e) { return; }
+    setTimeout(function () {
+      ["/api/tutor", "/api/speak"].forEach(function (u) {
+        fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(function () { /* yoksay */ });
+      });
+    }, 1500);
+  })();
   tuSpeakEl.addEventListener("change", tuSave);
 
   /* ---------- Sekmeler ---------- */
