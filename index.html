@@ -300,6 +300,11 @@
         </div>
         <label><input type="checkbox" id="tuTeach"> Öğretmen modu: Lena hata düzeltsin ve alıştırma yaptırsın (kapalıyken serbest sohbet, konu sınırı yok)</label>
         <label><input type="checkbox" id="tuTr"> Lena Türkçe de yazsın ve konuşsun (kapalıyken sadece Almanca, daha hızlı)</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Konuşma tanıma</span>
+          <select id="tuStt" aria-label="Konuşma tanıma" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <option value="deepgram">Deepgram (bip sesi yok)</option>
+            <option value="browser">Tarayıcı (bip sesi çıkar)</option>
+          </select></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Sohbet tarzı</span>
           <select id="tuStyle" aria-label="Sohbet tarzı" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
             <option value="short">Kısa cümleler (hızlı)</option>
@@ -743,10 +748,10 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -1168,6 +1173,102 @@
     tuRunDict();
   }
   function tuRunDict() {
+    var canDg = tuSttEl.value === "deepgram" && !tuSttBroken && window.WebSocket && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    if (canDg) tuRunDictDg(); else tuRunDictSR();
+  }
+
+  /* Deepgram canlı konuşma tanıma: mikrofon sesini doğrudan Deepgram'a akıtır (geçici anahtar /api/stt-token'dan gelir).
+     Tarayıcının kendi tanıması gibi "dronk" bip sesi çıkmaz. Açılamazsa tarayıcı tanımasına geçer. */
+  var tuTok = { t: "", exp: 0 }, tuSttBroken = false;
+  tuSttEl.addEventListener("change", function () { tuSttBroken = false; });
+  function tuGetToken() {
+    if (tuTok.t && Date.now() < tuTok.exp) return Promise.resolve(tuTok.t);
+    return fetch("/api/stt-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { if (!r.ok) throw new Error("izin_" + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || !j.token) throw new Error("anahtar_yok");
+        tuTok = { t: j.token, exp: Date.now() + Math.max(5, (j.ttl || 30) - 10) * 1000 };
+        return j.token;
+      });
+  }
+  function tuRunDictDg() {
+    var dead = false, ended = false, opened = false, ws = null, rec = null, stream = null, queue = [], finals = "", interim = "", shown = "", idle = null;
+    var dg = {
+      abort: function () { cleanup(); },
+      stop: function () { softStop(); }
+    };
+    tuDict = dg;
+    function stopTracks(s) { if (s) { try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* yoksay */ } } }
+    function cleanup() {
+      dead = true; clearTimeout(idle);
+      try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* yoksay */ }
+      try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); } } catch (e) { /* yoksay */ }
+      stopTracks(stream);
+    }
+    function finishNatural() {
+      if (ended || tuDict !== dg) return;
+      ended = true;
+      var had = tuIn.value.trim();
+      var submit = !!had && tuAutoEl.checked;
+      tuFinishDict(false);
+      if (submit) tuSubmit();
+      else if (!had) tuErrEl.textContent = "Ses duyulmadı. Hazır olunca mikrofona dokun.";
+    }
+    function softStop() {
+      if (dead || ended) return;
+      try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* yoksay */ }
+      try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "CloseStream" })); } catch (e) { /* yoksay */ }
+      setTimeout(finishNatural, 700);
+    }
+    function fail(e) {
+      if (dead || tuDict !== dg) return;
+      cleanup();
+      var name = e && e.name;
+      if (name === "NotAllowedError" || name === "SecurityError") { tuFinishDict(false); tuErrEl.textContent = "Mikrofon izni verilmedi. Adres çubuğundan izin ver."; return; }
+      if (name === "NotFoundError") { tuFinishDict(false); tuErrEl.textContent = "Mikrofon bulunamadı."; return; }
+      tuSttBroken = true;   // bu oturumda tekrar deneme; tarayıcı tanımasına geç
+      tuErrEl.textContent = "Deepgram tanıma açılamadı (" + ((e && e.message) || "hata") + "), tarayıcı tanımasına geçildi.";
+      tuDict = null;
+      tuRunDictSR();
+    }
+    var lang = (tuLangEl.value || "de-DE").slice(0, 2) === "tr" ? "tr" : "de";
+    var strP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
+      .then(function (st) { if (dead) { stopTracks(st); return null; } stream = st; return st; });
+    Promise.all([tuGetToken(), strP]).then(function (a) {
+      if (dead || tuDict !== dg || !a[1]) { if (a[1] && !stream) stopTracks(a[1]); return; }
+      var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
+      ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang +
+        "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      rec.ondataavailable = function (ev) {
+        if (!ev.data || !ev.data.size || dead) return;
+        if (ws.readyState === 1) ws.send(ev.data); else if (ws.readyState === 0) queue.push(ev.data);
+      };
+      rec.start(250);
+      ws.onopen = function () {
+        opened = true;
+        queue.forEach(function (b) { ws.send(b); }); queue = [];
+        idle = setTimeout(function () { if (!tuHeard) finishNatural(); }, 12000);   // 12 sn ses gelmezse bırak
+      };
+      ws.onmessage = function (ev) {
+        if (dead || tuDict !== dg) return;
+        var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (!m || m.type !== "Results" || !m.channel || !m.channel.alternatives || !m.channel.alternatives[0]) return;
+        var t = String(m.channel.alternatives[0].transcript || "").trim();
+        if (m.is_final) { if (t) finals = (finals + " " + t).trim(); interim = ""; } else interim = t;
+        var all = collapseRepeats((finals + " " + interim).split(/\s+/).filter(Boolean)).join(" ");
+        if (all && all !== shown) {   // yazı değiştiyse sessizlik sayacını yeniden başlat
+          shown = all; tuIn.value = all; tuHeard = true;
+          clearTimeout(idle); tuClearSilence();
+          tuSilence = setTimeout(tuSilenceDone, 1000);
+        }
+      };
+      ws.onerror = function () { if (!opened) fail(new Error("bağlantı")); };
+      ws.onclose = function () { if (dead) return; if (!opened) fail(new Error("bağlantı")); else finishNatural(); };
+    }).catch(function (e) { fail(e); });
+  }
+
+  function tuRunDictSR() {
     var r = new SR(), got = "", failed = false;
     tuDict = r;
     r.lang = tuLangEl.value || "de-DE";
@@ -1198,7 +1299,7 @@
       tuAcc = (tuAcc + " " + got).trim(); got = "";
       if (failed) { tuFinishDict(false); return; }
       if (!tuStopping && tuHeard) {   // Chrome kendiliğinden kapattı ama sessizlik süresi dolmadı: dinlemeye devam
-        try { tuRunDict(); return; } catch (e) { /* aşağıda bitir */ }
+        try { tuRunDictSR(); return; } catch (e) { /* aşağıda bitir */ }
       }
       var had = tuIn.value.trim();
       var submit = !!had && tuAutoEl.checked;
