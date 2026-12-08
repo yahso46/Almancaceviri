@@ -3,20 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15111d">
 <script src="/gate.js"></script>
 <script type="importmap">{"imports":{"three":"/avatar/lib/three.module.js","three/addons/":"/avatar/lib/addons/","talkinghead":"/avatar/modules/talkinghead.mjs"}}</script>
 <title>Almanca Dinleyici</title>
 <style>
   :root {
-    --bg: #14181f;
-    --panel: #1d232d;
-    --line: #2c3541;
-    --text: #eef1f5;
-    --muted: #9aa5b4;
-    --accent: #ffcc33;
-    --accent-ink: #1a1400;
-    --danger: #ff6b5e;
+    --bg: #15111d;
+    --panel: #1f1829;
+    --raised: #2a2136;
+    --line: #352b44;
+    --line2: #4a3d5c;
+    --text: #f4eff9;
+    --muted: #a99db8;
+    --accent: #ffb37a;
+    --accent-ink: #2a1300;
+    --danger: #ff7a70;
+    --glow: rgba(255,179,122,.16);
     --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
@@ -31,18 +36,18 @@
   #mic { width: 76px; height: 76px; border-radius: 50%; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font-size: 0; flex: none; display: grid; place-items: center; }
   #mic svg { width: 34px; height: 34px; fill: currentColor; }
   #mic.on { background: var(--danger); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
-  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,107,94,.5); } 50% { box-shadow: 0 0 0 14px rgba(255,107,94,0); } }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,122,112,.5); } 50% { box-shadow: 0 0 0 14px rgba(255,122,112,0); } }
   @media (prefers-reduced-motion: reduce) { #mic.on { animation: none; } }
   #status { font-size: 1rem; flex: 1; }
   #status small { display: block; color: var(--muted); font-size: .85rem; margin-top: 2px; }
-  select { background: #232b36; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: .9rem; }
+  select { background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: .9rem; }
   :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   #live { min-height: 1.6em; font-size: 1.15rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
   #liveTr { min-height: 2.6em; margin-top: 8px; font-size: 1.6rem; line-height: 1.3; color: var(--accent); overflow-wrap: anywhere; }
   #liveTr:empty::before { content: "Konuşmaya başla, çevirisi burada canlı akar."; color: var(--muted); font-size: 1rem; }
   .empty { color: var(--muted); font-size: .95rem; }
   #log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  #log li { padding: 10px 12px; background: #232b36; border-radius: 8px; font-size: 1.05rem; overflow-wrap: anywhere; }
+  #log li { padding: 10px 12px; background: var(--raised); border-radius: 8px; font-size: 1.05rem; overflow-wrap: anywhere; }
   #log li.empty { background: none; padding: 0; }
   #log li .row { display: flex; gap: 8px; align-items: flex-start; }
   #log li .row .t { flex: 1; }
@@ -59,12 +64,12 @@
   .tulog { display: flex; flex-direction: column; gap: 10px; max-height: 52vh; min-height: 120px; overflow-y: auto; padding: 2px; }
   .tmsg { max-width: 92%; padding: 10px 12px; border-radius: 14px; line-height: 1.35; overflow-wrap: anywhere; }
   .tmsg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; font-size: 1.05rem; }
-  .tmsg.her { align-self: flex-start; background: #232b36; border-bottom-left-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
-  .tmsg .dbg { font-size: .78rem; color: var(--muted); white-space: pre-wrap; border-top: 1px dashed #3a4452; padding-top: 6px; }
+  .tmsg.her { align-self: flex-start; background: var(--raised); border-bottom-left-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
+  .tmsg .dbg { font-size: .78rem; color: var(--muted); white-space: pre-wrap; border-top: 1px dashed var(--line2); padding-top: 6px; }
   .tmsg.her .row { display: flex; gap: 8px; align-items: flex-start; }
   .tmsg.her .row .t { flex: 1; }
   .tmsg .de .t { font-size: 1.15rem; font-weight: 600; }
-  .tmsg .tr .t { font-size: 1rem; color: #cfd6e0; }
+  .tmsg .tr .t { font-size: 1rem; color: #ddd3ea; }
   .tmsg .tr.mute .t { font-size: .95rem; color: var(--muted); }
   .tmsg.wait { color: var(--muted); font-style: italic; }
   .tuopts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; color: var(--muted); font-size: .9rem; }
@@ -74,25 +79,15 @@
   #tuSend:disabled, #tuMic:disabled { opacity: .5; }
   #tuErr { color: var(--danger); font-size: .95rem; margin: 10px 0 0; }
   #tuErr:empty { display: none; }
-  details.tuprof summary { cursor: pointer; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-  .tuprof ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .tuprof li { background: #232b36; border-radius: 8px; padding: 10px 12px; }
-  .tuprof .nm { font-weight: 600; overflow-wrap: anywhere; }
-  .tuprof .st { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600; background: var(--line); color: var(--text); }
-  .tuprof .st.k { background: #1f2f27; color: #6fd98c; }
-  .tuprof .st.p { background: #2f2a1a; color: var(--accent); }
-  .tuprof .st.w { background: #33231f; color: var(--danger); }
-  .tuprof .sm { color: var(--muted); font-size: .85rem; margin-top: 4px; overflow-wrap: anywhere; }
-  .tuprof .empty { background: none; padding: 0; color: var(--muted); }
   .kchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
   .kchip { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; font-size: .8rem; cursor: pointer; }
   .kchip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   .kchip.dn::before { content: "\2713 "; color: #6fd98c; }
   .kchip.on.dn::before { color: var(--accent-ink); }
-  .kcard { background: #232b36; border-radius: 12px; padding: 14px; min-height: 150px; display: flex; flex-direction: column; gap: 8px; }
+  .kcard { background: var(--raised); border-radius: 12px; padding: 14px; min-height: 150px; display: flex; flex-direction: column; gap: 8px; }
   .kprog { color: var(--muted); font-size: .8rem; }
   .kmain { font-size: 1.4rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-  .ksub { color: #cfd6e0; font-size: 1.05rem; overflow-wrap: anywhere; }
+  .ksub { color: #ddd3ea; font-size: 1.05rem; overflow-wrap: anywhere; }
   .kfb { font-size: .98rem; overflow-wrap: anywhere; }
   .kfb.good { color: #6fd98c; }
   .kfb.bad { color: var(--danger); }
@@ -119,7 +114,7 @@
   #tutor.video .compose .ibtn.big { width: 72px; height: 72px; }
   #tutor.video .compose .ibtn.big svg { width: 32px; height: 32px; }
   .compose { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
-  .compose input[type=text] { flex: 1; min-width: 0; background: #232b36; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 1rem; }
+  .compose input[type=text] { flex: 1; min-width: 0; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 1rem; }
   .compose .ibtn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
   .compose .ibtn svg { width: 20px; height: 20px; fill: currentColor; }
   .compose .ibtn.on { background: var(--danger); color: #fff; border-color: var(--danger); }
@@ -127,6 +122,65 @@
   button.sec { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; font-size: .95rem; cursor: pointer; }
   #err { color: var(--danger); font-size: .95rem; margin: 10px 0 0; }
   #err:empty { display: none; }
+
+  /* ---- Görünüm: gece lambası ---- */
+  body { background: radial-gradient(110% 55% at 50% -8%, #2d2040 0%, var(--bg) 62%) fixed; padding-top: 20px; }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: 1.75rem; letter-spacing: -.01em; }
+  h1 span { color: inherit; }
+  p.sub { line-height: 1.45; max-width: 34em; }
+  .panel { border-radius: 20px; padding: 16px; }
+  .panel h2 { font-size: .95rem; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--text); }
+  .tabs { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px; gap: 4px; }
+  .tab { border: 0; border-radius: 999px; padding: 11px 8px; font-weight: 500; }
+  .tab.on { font-weight: 600; }
+  button.sec { border-radius: 999px; border-color: var(--line2); padding: 10px 16px; }
+  button.sec:active { background: var(--raised); }
+  select, .fld { min-height: 44px; border-radius: 12px; padding: 0 12px; background: var(--raised); color: var(--text); border: 1px solid var(--line); font: inherit; font-size: .95rem; max-width: 100%; }
+  .fld.grow { flex: 1; min-width: 180px; }
+  .set { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
+  input[type=range] { accent-color: var(--accent); }
+  #mic { box-shadow: 0 0 0 8px var(--glow); }
+  #mic.on { box-shadow: none; }
+  #liveTr { font-family: var(--serif); font-weight: 500; }
+  .kmain { font-family: var(--serif); font-weight: 500; }
+  .kcard { border-radius: 18px; }
+  .kchip, .kchip.on { border-radius: 999px; }
+
+  /* Sohbet ekranı */
+  #tutor > .panel:first-child { background: transparent; border: 0; padding: 0; }
+  #tutor > .panel:first-child > h2, #tutor .tuhead { display: none; }
+  .stage { border-radius: 26px; padding: 14px 14px 12px; border: 1px solid var(--line);
+    background: radial-gradient(90% 75% at 50% 28%, rgba(255,179,122,.2), rgba(255,179,122,0) 72%), var(--panel); }
+  .stage .nm { font-family: var(--serif); font-size: 1.3rem; font-weight: 500; margin: 0 2px 8px; }
+  #tuAvWrap { margin: 0 !important; }
+  #tuAvatar { width: 100%; height: 300px; border-radius: 18px; overflow: hidden; background: #120e19; touch-action: pan-y; }
+  #tuStBox { width: 100%; max-width: 340px; margin: 0 auto; aspect-ratio: 1/1; border-radius: 18px; overflow: hidden; background: #120e19; }
+  #tuAvStatus { font-size: .8rem; color: var(--muted); margin-top: 6px; }
+  #tuAvStatus:empty { display: none; }
+  .tulog { max-height: 44vh; padding: 4px 2px; margin-top: 14px; }
+  .tmsg { border-radius: 20px; padding: 12px 14px; line-height: 1.5; }
+  .tmsg.me { border-bottom-right-radius: 6px; font-size: 1.05rem; }
+  .tmsg.her { border-bottom-left-radius: 6px; font-family: var(--serif); }
+  .tmsg .de .t { font-size: 1.2rem; font-weight: 500; }
+  .tmsg .tr .t { font-size: 1.05rem; }
+  .tmsg.wait { font-family: var(--font); animation: breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
+  #tutor .compose { position: sticky; bottom: 0; z-index: 5; margin: 10px -6px 0; padding: 12px 6px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, rgba(21,17,29,0), var(--bg) 30%); }
+  .compose input[type=text] { border-radius: 999px; padding: 13px 16px; background: var(--raised); }
+  #tuSend { border-radius: 999px; padding: 13px 18px; }
+  #tuMic { background: var(--accent); color: var(--accent-ink); border-color: transparent; box-shadow: 0 0 0 6px var(--glow); }
+  #tuMic.on { background: var(--danger); color: #fff; box-shadow: none; animation: pulse 1.4s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { #tuMic.on, .tmsg.wait { animation: none; } }
+  #tutor .tubtns { align-items: center; margin-top: 4px; }
+  #tuTime { color: var(--muted); }
+  details.tuset > summary { cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 600; list-style: none; min-height: 28px; }
+  details.tuset > summary::-webkit-details-marker { display: none; }
+  details.tuset > summary::after { content: "+"; color: var(--muted); font-size: 1.4rem; line-height: 1; }
+  details.tuset[open] > summary::after { content: "\2013"; }
+  .tuset .tuopts { margin-top: 10px; gap: 4px; }
+  .tuset .tuopts label { min-height: 36px; gap: 10px; }
 </style>
 </head>
 <body>
@@ -139,7 +193,7 @@
   <nav class="tabs" aria-label="Mod">
     <button type="button" class="tab on" id="tabListen">Dinleyici</button>
     <button type="button" class="tab" id="tabKalip">Kalıp</button>
-    <button type="button" class="tab" id="tabTutor">Eğitim</button>
+    <button type="button" class="tab" id="tabTutor">Sohbet</button>
   </nav>
 
   <div id="listen">
@@ -220,14 +274,15 @@
     <section class="panel">
       <h2>Konuşma eğitimi</h2>
       <div class="tuhead"><span class="tuphase" id="tuPhase">Sohbet</span><span class="tufocus" id="tuFocus"></span></div>
-      <div id="tuAvWrap" hidden style="margin:8px 0">
-        <div id="tuAvatar" style="width:100%;height:300px;border-radius:14px;overflow:hidden;background:#161c24;touch-action:pan-y"></div>
-        <div id="tuStBox" hidden style="width:100%;max-width:340px;margin:0 auto;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#161c24"></div>
-        <div id="tuAvStatus" style="font-size:.8rem;opacity:.7;margin-top:4px"></div>
-      </div>
+      <div class="stage"><div class="nm">Lena</div>
+      <div id="tuAvWrap" hidden>
+        <div id="tuAvatar"></div>
+        <div id="tuStBox" hidden></div>
+        <div id="tuAvStatus"></div>
+      </div></div>
       <div id="tuLog" class="tulog" aria-live="polite"></div>
       <p id="tuErr" role="alert"></p>
-      <div id="tuTime" style="font-size:.78rem;opacity:.75;margin:2px 0"></div>
+      <div id="tuTime" style="font-size:.78rem;margin:2px 0"></div>
       <div class="compose">
         <button type="button" class="ibtn big" id="tuMic" aria-label="Söyleyerek cevapla">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg>
@@ -236,11 +291,11 @@
         <button type="button" id="tuSend">Gönder</button>
       </div>
       <div class="tubtns">
-        <select id="tuLang" aria-label="Mikrofon dili" style="min-height:44px;border-radius:10px;padding:0 10px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit">
+        <select id="tuLang" aria-label="Mikrofon dili" class="fld">
           <option value="de-DE">🎤 Almanca</option>
           <option value="tr-TR">🎤 Türkçe</option>
         </select>
-        <select id="tuLena" aria-label="Lena'nın dili" style="min-height:44px;border-radius:10px;padding:0 10px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit">
+        <select id="tuLena" aria-label="Lena'nın dili" class="fld">
           <option value="de">💬 Lena Almanca</option>
           <option value="tr">💬 Lena Türkçe</option>
         </select>
@@ -248,18 +303,23 @@
         <button class="sec" id="tuRepeat" type="button">Tekrar dinle</button>
         <button class="sec" id="tuReset" type="button">Yeni konuşma</button>
       </div>
+    </section>
+
+    <section class="panel">
+      <details class="tuset">
+        <summary>Ayarlar</summary>
       <div class="tuopts">
         <label><input type="checkbox" id="tuHands" checked> Eller serbest: Lena bitince mikrofon kendiliğinden açılır</label>
         <label><input type="checkbox" id="tuAuto" checked> Sustuğunda cevabı otomatik gönder</label>
         <label><input type="checkbox" id="tuSpeak" checked> Lena sesli konuşsun</label>
         <div class="tuvoice" style="display:grid;gap:8px;margin:8px 0">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Ses servisi</span>
-            <select id="tuTts" aria-label="Ses servisi" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <select id="tuTts" aria-label="Ses servisi" class="fld">
               <option value="deepgram">Deepgram (Flux)</option>
               <option value="google">WaveNet</option>
             </select></div>
           <div id="tuGRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><span>WaveNet ses</span>
-            <select id="tuVoiceG" aria-label="WaveNet ses" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <select id="tuVoiceG" aria-label="WaveNet ses" class="fld">
               <option value="f">Kadın</option>
               <option value="m">Erkek</option>
             </select>
@@ -267,7 +327,7 @@
             <button type="button" class="sec" id="tuGTestTr">Dinle (Türkçe)</button></div>
           <div id="tuDgRows" style="display:grid;gap:8px">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Almanca ses</span>
-            <select id="tuVoiceDe" aria-label="Almanca ses" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <select id="tuVoiceDe" aria-label="Almanca ses" class="fld">
               <optgroup label="Kadın">
                 <option value="flux-janine-de">Janine (sıcak, enerjik)</option>
                 <option value="flux-nadine-de">Nadine (kibar)</option>
@@ -279,7 +339,7 @@
             </select>
             <button type="button" class="sec" id="tuVoiceDeTest">Dinle</button></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Türkçe ses</span>
-            <select id="tuVoiceTr" aria-label="Türkçe ses" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <select id="tuVoiceTr" aria-label="Türkçe ses" class="fld">
               <optgroup label="Kadın">
                 <option value="flux-zeynep-tr">Zeynep (sıcak, kibar)</option>
                 <option value="flux-dilek-tr">Dilek (sıcak)</option>
@@ -289,7 +349,7 @@
             </select>
             <button type="button" class="sec" id="tuVoiceTrTest">Dinle</button></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Ses canlılığı</span>
-            <select id="tuExpr" aria-label="Ses canlılığı" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <select id="tuExpr" aria-label="Ses canlılığı" class="fld">
               <option value="-2">Çok sakin</option>
               <option value="-1">Sakin</option>
               <option value="0" selected>Normal</option>
@@ -299,8 +359,8 @@
           </div>
         </div>
         <label><input type="checkbox" id="tuAvOn" checked> Avatar göster (3D yüz, ilk açılışta yaklaşık 5-7 MB iner)</label>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Avatar</span>
-          <select id="tuAvWhich" aria-label="Avatar" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+        <div class="set"><span>Avatar</span>
+          <select id="tuAvWhich" aria-label="Avatar" class="fld">
             <optgroup label="Stork Live (kadın yüzler, ücretsiz)">
               <option value="stork-a">A · uzun koyu saç</option><option value="stork-c">C · topuz kıvırcık saç</option>
               <option value="stork-e">E · kıvırcık saç, sarı blazer</option><option value="stork-g">G · uzun düz saç, bordo blazer</option>
@@ -311,29 +371,30 @@
               <option value="vroid">Anime (3D)</option>
             </optgroup>
           </select></div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Stork site anahtarı</span>
-          <input type="text" id="tuStKey" placeholder="pk_stork_… (isteğe bağlı, üstteki bandı kaldırır)" autocomplete="off" style="flex:1;min-width:180px;min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit"></div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Konuşma tanıma</span>
-          <select id="tuStt" aria-label="Konuşma tanıma" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+        <div class="set"><span>Stork site anahtarı</span>
+          <input type="text" id="tuStKey" placeholder="pk_stork_… (isteğe bağlı, üstteki bandı kaldırır)" autocomplete="off" class="fld grow"></div>
+        <div class="set"><span>Konuşma tanıma</span>
+          <select id="tuStt" aria-label="Konuşma tanıma" class="fld">
             <option value="deepgram">Deepgram (bip sesi yok)</option>
             <option value="browser">Tarayıcı (bip sesi çıkar)</option>
           </select></div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Mikrofon yükseltme</span>
+        <div class="set"><span>Mikrofon yükseltme</span>
           <input type="range" id="tuGain" min="1" max="16" step="0.5" value="4" aria-label="Mikrofon yükseltme" style="flex:1;min-width:140px">
           <span id="tuGainVal" style="min-width:2.5em">4x</span></div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Sohbet tarzı</span>
-          <select id="tuStyle" aria-label="Sohbet tarzı" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+        <div class="set"><span>Sohbet tarzı</span>
+          <select id="tuStyle" aria-label="Sohbet tarzı" class="fld">
             <option value="short">Kısa cümleler (hızlı)</option>
             <option value="mid">Orta (2-3 cümle)</option>
             <option value="deep">Derin düşün (uzun, düşünceli, daha yavaş)</option>
           </select></div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Yazı yapay zekası</span>
-          <select id="tuLlm" aria-label="Yazı yapay zekası" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+        <div class="set"><span>Yazı yapay zekası</span>
+          <select id="tuLlm" aria-label="Yazı yapay zekası" class="fld">
             <option value="deepseek">DeepSeek (reddederse sansürsüze geçer)</option>
             <option value="venice">Sansürsüz (Venice)</option>
           </select></div>
         <label><input type="checkbox" id="tuDebug"> Tanı: Lena reddederse nedenini göster</label>
       </div>
+          </details>
     </section>
   </div>
 </main>
