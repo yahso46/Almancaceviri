@@ -1184,7 +1184,12 @@
   function tuGetToken() {
     if (tuTok.t && Date.now() < tuTok.exp) return Promise.resolve(tuTok.t);
     return fetch("/api/stt-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
-      .then(function (r) { if (!r.ok) throw new Error("izin_" + r.status); return r.json(); })
+      .then(function (r) {
+        if (r.ok) return r.json();
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          throw new Error(j && j.status === 403 ? "Deepgram anahtarının geçici anahtar izni yok (403)" : "anahtar alınamadı " + r.status + (j && j.status ? "/" + j.status : ""));
+        });
+      })
       .then(function (j) {
         if (!j || !j.token) throw new Error("anahtar_yok");
         tuTok = { t: j.token, exp: Date.now() + Math.max(5, (j.ttl || 30) - 10) * 1000 };
