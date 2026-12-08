@@ -111,6 +111,13 @@
   .tabs { display: flex; gap: 8px; }
   .tab { flex: 1; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 1rem; cursor: pointer; }
   .tab.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  /* Görüntülü mod: yazı kutuları gizli, avatar büyük, sadece mikrofon */
+  #tutor.video .tulog, #tutor.video #tuIn, #tutor.video #tuSend, #tutor.video #tuHint, #tutor.video #tuRepeat { display: none; }
+  #tutor.video #tuAvatar { height: 62vh !important; max-height: 560px; }
+  #tutor.video #tuStBox { max-width: min(100%, 58vh) !important; }
+  #tutor.video .compose { justify-content: center; }
+  #tutor.video .compose .ibtn.big { width: 72px; height: 72px; }
+  #tutor.video .compose .ibtn.big svg { width: 32px; height: 32px; }
   .compose { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
   .compose input[type=text] { flex: 1; min-width: 0; background: #232b36; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 1rem; }
   .compose .ibtn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
@@ -237,6 +244,7 @@
           <option value="de">💬 Lena Almanca</option>
           <option value="tr">💬 Lena Türkçe</option>
         </select>
+        <button class="sec" id="tuVideo" type="button" aria-pressed="false">🎥 Görüntülü mod</button>
         <button class="sec" id="tuHint" type="button">İpucu / bilmiyorum</button>
         <button class="sec" id="tuRepeat" type="button">Tekrar dinle</button>
         <button class="sec" id="tuReset" type="button">Yeni konuşma</button>
@@ -1116,7 +1124,19 @@
     if (tuAvOnEl.checked) avLoad();
     else { avStop(); if (stLive) { try { stLive.destroy(); } catch (e) { /* yoksay */ } stLive = null; stFace = ""; tuStBox.innerHTML = ""; } }
   }
-  tuAvOnEl.addEventListener("change", avView);
+  tuAvOnEl.addEventListener("change", function () { if (!tuAvOnEl.checked) setVideo(false); avView(); });
+  // Görüntülü mod: sohbet yazısı ve yazı kutusu gizlenir, avatar büyür; sadece mikrofon kalır (avatar açıksa).
+  var tuVideoBtn = $("tuVideo");
+  function setVideo(on) {
+    on = !!on;
+    if (on && !tuAvOnEl.checked) { tuAvOnEl.checked = true; avView(); }
+    $("tutor").classList.toggle("video", on);
+    tuVideoBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    tuVideoBtn.textContent = on ? "💬 Yazılı görünüm" : "🎥 Görüntülü mod";
+    try { localStorage.setItem("almanca.video", on ? "1" : "0"); } catch (e) { /* yoksay */ }
+  }
+  tuVideoBtn.addEventListener("click", function () { setVideo(!$("tutor").classList.contains("video")); });
+  try { if (localStorage.getItem("almanca.video") === "1" && tuAvOnEl.checked) setVideo(true); } catch (e) { /* yoksay */ }
   tuAvWhichEl.addEventListener("change", function () { avLoad(); });
   // Gerçek ses ayrı çalarken avatara sessiz bir ses + kelime süreleri verilir; ağız o kelimelere göre oynar.
   function avSpeak(text, lang, ms) {
