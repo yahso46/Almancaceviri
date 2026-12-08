@@ -156,7 +156,7 @@ module.exports = async function handler(req, res) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: payload,
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(27000),
       });
       if (!r.ok) {
         lastStatus = r.status;
@@ -179,6 +179,7 @@ module.exports = async function handler(req, res) {
     } catch (e) {
       lastErr = "timeout_or_network";
       console.error("llm fetch error " + (e && e.name));
+      if (e && e.name === "TimeoutError") break;
     }
   }
   return res.status(lastErr === "timeout_or_network" ? 504 : 502).json({ error: lastErr, status: lastStatus });

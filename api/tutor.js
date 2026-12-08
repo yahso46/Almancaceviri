@@ -213,7 +213,7 @@ module.exports = async function handler(req, res) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: payload,
-        signal: AbortSignal.timeout(13000),
+        signal: AbortSignal.timeout(27000),   // servis yavaş; 30 sn işlev sınırına yakın tek deneme
       });
       if (!r.ok) {
         lastStatus = r.status;
@@ -244,6 +244,7 @@ module.exports = async function handler(req, res) {
     } catch (e) {
       lastErr = "timeout_or_network";
       console.error("llm fetch error " + (e && e.name));
+      if (e && e.name === "TimeoutError") break;   // ikinci deneme işlev süresini aşar
     }
   }
   const errOut = { error: lastErr, status: lastStatus };

@@ -68,7 +68,7 @@ module.exports = async function handler(req, res) {
           { role: "user", content: prompt },
         ],
       }),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(20000),
     });
     if (!r.ok) return res.status(r.status === 429 ? 429 : 502).json({ error: "upstream", status: r.status });
     const data = await r.json();
