@@ -11,7 +11,16 @@ const AURA_URL = "https://api.deepgram.com/v1/speak";
 const DEFAULTS = { de: "flux-janine-de", tr: "flux-zeynep-tr" };
 const AURA_FALLBACK = "aura-2-elara-de";
 
-function pick(lang) {
+const VOICES = {
+  de: ["benjamin", "christian", "janine", "magdalena", "moritz", "nadine", "rolf", "sonja", "sven", "tobias", "verena", "leonie", "yannick"],
+  tr: ["dilek", "ecem", "emre", "gizem", "mehmet", "serkan", "zeynep"],
+};
+
+function pick(lang, asked) {
+  if (typeof asked === "string") {
+    const m = /^flux-([a-z]+)-(de|tr)$/.exec(asked);
+    if (m && m[2] === lang && VOICES[lang].includes(m[1])) return asked;   // uygulamadan seçilen ses
+  }
   const wanted = (lang === "tr" ? process.env.DEEPGRAM_VOICE_TR : process.env.DEEPGRAM_VOICE) || "";
   const flux = new RegExp("^flux-[a-z]+-" + lang + "$");
   if (flux.test(wanted)) return wanted;
@@ -19,10 +28,10 @@ function pick(lang) {
   return DEFAULTS[lang];
 }
 
-async function synth(key, voice, text) {
+async function synth(key, voice, text, expr) {
   const isFlux = voice.startsWith("flux-");
   let url = (isFlux ? FLUX_URL : AURA_URL) + "?model=" + encodeURIComponent(voice) + "&encoding=mp3";
-  const ex = parseInt(process.env.DEEPGRAM_EXPRESSIVITY, 10);
+  const ex = Number.isInteger(expr) ? expr : parseInt(process.env.DEEPGRAM_EXPRESSIVITY, 10);
   if (isFlux && Number.isInteger(ex) && ex >= -2 && ex <= 2 && ex !== 0) url += "&expressivity=" + ex;
   const r = await fetch(url, {
     method: "POST",
@@ -54,10 +63,11 @@ module.exports = async function handler(req, res) {
   const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
   const lang = b.lang === "tr" ? "tr" : "de";
+  const expr = Number.isInteger(b.expressivity) ? Math.max(-2, Math.min(2, b.expressivity)) : undefined;
 
   try {
-    let out = await synth(key, pick(lang), text);
-    if (!out.buf && lang === "de") out = await synth(key, AURA_FALLBACK, text);   // Flux olmazsa eski Aura-2
+    let out = await synth(key, pick(lang, b.voice), text, expr);
+    if (!out.buf && lang === "de") out = await synth(key, AURA_FALLBACK, text, undefined);   // Flux olmazsa eski Aura-2
     if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Cache-Control", "no-store");
