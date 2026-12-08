@@ -1198,6 +1198,22 @@
   }
   function tuRunDictDg() {
     var dead = false, ended = false, opened = false, ws = null, rec = null, stream = null, queue = [], finals = "", interim = "", shown = "", idle = null;
+    var st = { sent: 0, msgs: 0, finals: 0, peak: 0, ws: "yok", err: "" }, ac = null, an = null, info = null;
+    function startInfo() {   // Tanı kutusu açıkken: bağlantı, gönderilen veri, gelen sonuç ve mikrofon seviyesi
+      if (!tuDebugEl.checked) return;
+      try {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        an = ac.createAnalyser(); an.fftSize = 512;
+        ac.createMediaStreamSource(stream).connect(an);
+      } catch (e) { an = null; }
+      var buf = an ? new Uint8Array(an.fftSize) : null;
+      info = setInterval(function () {
+        if (dead) return;
+        if (an) { an.getByteTimeDomainData(buf); var pk = 0; for (var i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i] - 128)); st.peak = Math.max(st.peak * 0.7, pk); }
+        tuErrEl.textContent = "🎙 Deepgram · bağlantı: " + st.ws + " · gönderilen: " + Math.round(st.sent / 1024) + " KB · sonuç: " + st.msgs + " (kesin " + st.finals + ")" +
+          " · ses seviyesi: " + Math.min(100, Math.round(st.peak / 128 * 100)) + "%" + (st.err ? " · " + st.err : "");
+      }, 400);
+    }
     var dg = {
       abort: function () { cleanup(); },
       stop: function () { softStop(); }
@@ -1205,7 +1221,8 @@
     tuDict = dg;
     function stopTracks(s) { if (s) { try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* yoksay */ } } }
     function cleanup() {
-      dead = true; clearTimeout(idle);
+      dead = true; clearTimeout(idle); clearInterval(info);
+      try { if (ac) ac.close(); } catch (e) { /* yoksay */ }
       try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* yoksay */ }
       try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); } } catch (e) { /* yoksay */ }
       stopTracks(stream);
@@ -1237,27 +1254,30 @@
       tuRunDictSR();
     }
     var lang = (tuLangEl.value || "de-DE").slice(0, 2) === "tr" ? "tr" : "de";
-    var strP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
+    var strP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
       .then(function (st) { if (dead) { stopTracks(st); return null; } stream = st; return st; });
     Promise.all([tuGetToken(), strP]).then(function (a) {
       if (dead || tuDict !== dg || !a[1]) { if (a[1] && !stream) stopTracks(a[1]); return; }
       var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
       ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang +
         "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
-      rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
       rec.ondataavailable = function (ev) {
         if (!ev.data || !ev.data.size || dead) return;
-        if (ws.readyState === 1) ws.send(ev.data); else if (ws.readyState === 0) queue.push(ev.data);
+        if (ws.readyState === 1) { ws.send(ev.data); st.sent += ev.data.size; } else if (ws.readyState === 0) queue.push(ev.data);
       };
+      startInfo();
       rec.start(250);
       ws.onopen = function () {
-        opened = true;
-        queue.forEach(function (b) { ws.send(b); }); queue = [];
+        opened = true; st.ws = "açık";
+        queue.forEach(function (b) { ws.send(b); st.sent += b.size; }); queue = [];
         idle = setTimeout(function () { if (!tuHeard) finishNatural(); }, 12000);   // 12 sn ses gelmezse bırak
       };
       ws.onmessage = function (ev) {
         if (dead || tuDict !== dg) return;
         var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m && m.type === "Results") { st.msgs++; if (m.is_final) st.finals++; }
+        else if (m && (m.err_code || m.error)) st.err = String(m.err_code || m.error).slice(0, 60);
         if (!m || m.type !== "Results" || !m.channel || !m.channel.alternatives || !m.channel.alternatives[0]) return;
         var t = String(m.channel.alternatives[0].transcript || "").trim();
         if (m.is_final) { if (t) finals = (finals + " " + t).trim(); interim = ""; } else interim = t;
@@ -1268,8 +1288,8 @@
           tuSilence = setTimeout(tuSilenceDone, 1000);
         }
       };
-      ws.onerror = function () { if (!opened) fail(new Error("bağlantı")); };
-      ws.onclose = function () { if (dead) return; if (!opened) fail(new Error("bağlantı")); else finishNatural(); };
+      ws.onerror = function () { st.err = "bağlantı hatası"; if (!opened) fail(new Error("bağlantı")); };
+      ws.onclose = function (ev) { st.ws = "kapandı " + ((ev && ev.code) || ""); if (dead) return; if (!opened) fail(new Error("bağlantı " + ((ev && ev.code) || ""))); else finishNatural(); };
     }).catch(function (e) { fail(e); });
   }
 
