@@ -300,6 +300,12 @@
         </div>
         <label><input type="checkbox" id="tuTeach"> Öğretmen modu: Lena hata düzeltsin ve alıştırma yaptırsın (kapalıyken serbest sohbet, konu sınırı yok)</label>
         <label><input type="checkbox" id="tuTr"> Lena Türkçe de yazsın ve konuşsun (kapalıyken sadece Almanca, daha hızlı)</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Sohbet tarzı</span>
+          <select id="tuStyle" aria-label="Sohbet tarzı" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <option value="short">Kısa cümleler (hızlı)</option>
+            <option value="mid">Orta (2-3 cümle)</option>
+            <option value="deep">Derin düşün (uzun, düşünceli, daha yavaş)</option>
+          </select></div>
         <label><input type="checkbox" id="tuAdult"> 18+ sohbet: doğrudan Venice (uncensored) cevaplasın, DeepSeek yedek olsun</label>
         <label><input type="checkbox" id="tuDebug"> Tanı: Lena reddederse nedenini göster</label>
       </div>
@@ -737,10 +743,10 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -1100,7 +1106,7 @@
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
-      debug: tuDebugEl.checked, adult: tuAdultEl.checked, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
+      debug: tuDebugEl.checked, adult: tuAdultEl.checked, style: tuStyleEl.value, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
     }).then(function (j) {
       if (seq !== tuSeq) return;
       if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");

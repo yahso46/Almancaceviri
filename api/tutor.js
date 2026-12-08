@@ -49,7 +49,30 @@ const SYSTEM = [
 ].join("\n");
 
 // Serbest sohbet: ogretmenlik, duzeltme, alistirma ve konu siniri yok.
-function freePrompt(lena) {
+// Cevap derinliği: short = tek kısa cümle (varsayılan), mid = 2-3 cümle, deep = düşünceli ve daha uzun.
+const STYLES = ["short", "mid", "deep"];
+const STYLE_TOKENS = { short: 160, mid: 240, deep: 420 };
+function styleRules(style, tr) {
+  if (style === "deep") {
+    return [
+      "Think the topic through before answering and give a thoughtful, substantial reply: 3 to 5 sentences (about 50-90 words in total), split into 2 or 3 segments of at most two sentences each so it can be read aloud smoothly.",
+      "Share a real perspective or an interesting angle, connect it to what the user said, and end with one thoughtful question or idea to continue. Still no lists and no lecturing.",
+    ];
+  }
+  if (style === "mid") {
+    return [
+      "Talk like a real person in a voice chat: two or three sentences (about 25-40 words in total), natural and engaged. Add a little substance or a follow-up question, but keep it conversational.",
+      "No lists, no long explanations, no speeches.",
+    ];
+  }
+  return [
+    "Talk like a real person in a casual voice chat: ONE short sentence, at most TWO, about 8-15 words in total. React naturally and briefly" +
+      (tr ? " (for example 'Ya öyle mi?', 'Anladım.', 'Çok güzel.', 'Vay be!')." : " (for example 'Ach so!', 'Echt?', 'Verstehe.', 'Das klingt gut.')."),
+    "No lists, no long explanations, no summaries, no speeches. Do not ask a question in every reply; often a short reaction is enough.",
+  ];
+}
+
+function freePrompt(lena, style) {
   const tr = lena === "tr";
   const L = tr ? "tr" : "de";
   return [
@@ -58,9 +81,7 @@ function freePrompt(lena) {
     tr
       ? "Always answer in natural, simple, everyday TURKISH (spoken, casual style), even if the user writes German or English."
       : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
-    "Talk like a real person in a casual voice chat: ONE short sentence, at most TWO, about 8-15 words in total. React naturally and briefly" +
-      (tr ? " (for example 'Ya öyle mi?', 'Anladım.', 'Çok güzel.', 'Vay be!')." : " (for example 'Ach so!', 'Echt?', 'Verstehe.', 'Das klingt gut.')."),
-    "No lists, no long explanations, no summaries, no speeches. Do not ask a question in every reply; often a short reaction is enough.",
+    ...styleRules(style, tr),
     "",
     "Return JSON exactly like:",
     '{"say":[{"lang":"' + L + '","text":"...","speak":true}],"phase":"talk","focus":null,"parent":null,"target":"","memo":"","eval":{"verdict":"none","unaided":false,"hint_level":0},"skills":[]}',
@@ -127,6 +148,7 @@ function cleanBody(b) {
   out.free = b.free === true;
   out.adult = b.adult === true;   // 18+ sohbet: önce Venice (uncensored), DeepSeek yedek
   out.lena = b.lena === "tr" ? "tr" : "de";
+  out.style = STYLES.includes(b.style) ? b.style : "short";
   out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
   out.learner = s(b.learner, 500);
@@ -243,13 +265,13 @@ module.exports = async function handler(req, res) {
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const sysPrompt = body.free ? freePrompt(body.lena) : SYSTEM + (body.tr ? "" : NO_TR);
+  const sysPrompt = body.free ? freePrompt(body.lena, body.style) : SYSTEM + (body.tr ? "" : NO_TR);
   const mkPayload = function (prov) {
     return JSON.stringify({
       model: prov.model,
       ...prov.extra,
       temperature: 0.6,
-      max_tokens: body.free ? 160 : 500,
+      max_tokens: body.free ? STYLE_TOKENS[body.style] : 500,
       response_format: { type: "json_object" },
       messages: [{ role: "system", content: sysPrompt }, { role: "user", content: userMsg }],
     });
