@@ -215,6 +215,7 @@
       <div class="tuhead"><span class="tuphase" id="tuPhase">Sohbet</span><span class="tufocus" id="tuFocus"></span></div>
       <div id="tuAvWrap" hidden style="margin:8px 0">
         <div id="tuAvatar" style="width:100%;height:300px;border-radius:14px;overflow:hidden;background:#161c24;touch-action:pan-y"></div>
+        <div id="tuStBox" hidden style="width:100%;max-width:340px;margin:0 auto;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#161c24"></div>
         <div id="tuAvStatus" style="font-size:.8rem;opacity:.7;margin-top:4px"></div>
       </div>
       <div id="tuLog" class="tulog" aria-live="polite"></div>
@@ -309,9 +310,19 @@
         <label><input type="checkbox" id="tuAvOn" checked> Avatar göster (3D yüz, ilk açılışta yaklaşık 5-7 MB iner)</label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Avatar</span>
           <select id="tuAvWhich" aria-label="Avatar" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
-            <option value="brunette">Kadın (gerçekçi)</option>
-            <option value="vroid">Anime</option>
+            <optgroup label="Stork Live (yüz, ücretsiz)">
+              <option value="stork-a">Stork yüz A</option><option value="stork-b">Stork yüz B</option>
+              <option value="stork-c">Stork yüz C</option><option value="stork-d">Stork yüz D</option>
+              <option value="stork-e">Stork yüz E</option><option value="stork-f">Stork yüz F</option>
+              <option value="stork-g">Stork yüz G</option><option value="stork-h">Stork yüz H</option>
+            </optgroup>
+            <optgroup label="3D model">
+              <option value="brunette">Kadın (3D)</option>
+              <option value="vroid">Anime (3D)</option>
+            </optgroup>
           </select></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Stork site anahtarı</span>
+          <input type="text" id="tuStKey" placeholder="pk_stork_… (isteğe bağlı, üstteki bandı kaldırır)" autocomplete="off" style="flex:1;min-width:180px;min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit"></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Konuşma tanıma</span>
           <select id="tuStt" aria-label="Konuşma tanıma" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
             <option value="deepgram">Deepgram (bip sesi yok)</option>
@@ -763,10 +774,10 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.avWhich", tuAvWhichEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -1004,9 +1015,50 @@
   var avHead = null, avLoading = false, avWhich = "";
   try { var av1 = localStorage.getItem("almanca.avOn"); if (av1 === "0") tuAvOnEl.checked = false; } catch (e) { /* yoksay */ }
   function avTrToDe(w) { return w.replace(/ı/g, "i").replace(/İ/g, "I").replace(/ş/g, "sch").replace(/Ş/g, "Sch").replace(/ç/g, "tsch").replace(/Ç/g, "Tsch").replace(/ğ/g, "").replace(/Ğ/g, "").replace(/c/g, "dsch").replace(/C/g, "Dsch"); }
+  /* Stork Live: tarayıcıda çizilen yüz; sesi kendisi çalar (dudaklar sese uyar). Sadece göz kırpma ve dudak hareketi var. */
+  var stLive = null, stFace = "", stLoading = false;
+  function stReady() { return !!(stLive && tuAvOnEl.checked && /^stork-/.test(tuAvWhichEl.value) && !stLoading); }
+  function stLoad(face) {
+    if (stLoading) return;
+    if (stLive && stFace === face) return;
+    stLoading = true; tuAvStatus.textContent = "Stork yüzü yükleniyor… (yaklaşık 8 MB)";
+    if (stLive) { try { stLive.destroy(); } catch (e) { /* yoksay */ } stLive = null; }
+    tuStBox.innerHTML = "";
+    var cv = document.createElement("canvas"); cv.style.cssText = "width:100%;height:100%;display:block"; tuStBox.appendChild(cv);
+    import("https://cdn.jsdelivr.net/npm/stork-live@0.2/src/stork-live.js").then(function (m) {
+      var key = (tuStKeyEl.value || "").trim();
+      return m.StorkLive.mount(cv, key ? { avatar: face, siteKey: key, delay: 0.3 } : { avatar: face, delay: 0.3 });
+    }).then(function (live) {
+      stLive = live; stFace = face; stLoading = false; tuAvStatus.textContent = "";
+      try { var AC = window.AudioContext || window.webkitAudioContext; live.ctx = new AC(); live.ctx.resume(); } catch (e) { /* yoksay */ }
+    }).catch(function (e) {
+      stLoading = false; tuAvStatus.textContent = "Stork yüzü açılamadı (" + ((e && e.message) || e || "hata") + "). Başka bir avatar seç ya da kapat.";
+    });
+  }
+  // Stork yüzü sesi kendisi çalar: gelen ses AudioBuffer'a çevrilip ona verilir (aynı sesi ayrıca çalmayız).
+  function stPlay(url, ok, fail) {
+    var settled = false;
+    function fin(f) { if (settled) return; settled = true; try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } f(); }
+    fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+      if (settled) return null;
+      try { if (stLive.ctx.state !== "running") stLive.ctx.resume(); } catch (e) { /* yoksay */ }
+      return stLive.ctx.decodeAudioData(ab);
+    }).then(function (buf) {
+      if (!buf || settled) return;
+      if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now() + 300; tuTimShow(); }
+      stLive.speak(buf).catch(function () { /* yoksay */ });
+      setTimeout(function () { fin(ok); }, (buf.duration + 0.5) * 1000);   // ses ve dudak gecikmesi bitince sıradaki cümle
+    }).catch(function () { fin(fail); });
+  }
   function avLoad() {
-    if (avLoading || !tuAvOnEl.checked) return;
-    var which = tuAvWhichEl.value === "vroid" ? "vroid" : "brunette";
+    if (!tuAvOnEl.checked) return;
+    var wv = tuAvWhichEl.value;
+    var isSt = /^stork-[a-h]$/.test(wv);
+    tuAvBox.hidden = isSt; tuStBox.hidden = !isSt;
+    if (isSt) { stLoad(wv.slice(6)); return; }
+    if (stLive) { try { stLive.destroy(); } catch (e) { /* yoksay */ } stLive = null; stFace = ""; tuStBox.innerHTML = ""; }   // Stork kapanır, pil harcamasın
+    if (avLoading) return;
+    var which = wv === "vroid" ? "vroid" : "brunette";
     if (avHead && avWhich === which) return;
     avLoading = true; tuAvStatus.textContent = "Avatar yükleniyor…";
     var ready = avHead ? Promise.resolve(avHead) : import("talkinghead").then(function (m) {
@@ -1032,12 +1084,14 @@
   function avView() {
     tuAvWrap.hidden = !tuAvOnEl.checked;
     try { localStorage.setItem("almanca.avOn", tuAvOnEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ }
-    if (tuAvOnEl.checked) avLoad(); else avStop();
+    if (tuAvOnEl.checked) avLoad();
+    else { avStop(); if (stLive) { try { stLive.destroy(); } catch (e) { /* yoksay */ } stLive = null; stFace = ""; tuStBox.innerHTML = ""; } }
   }
   tuAvOnEl.addEventListener("change", avView);
   tuAvWhichEl.addEventListener("change", function () { avLoad(); });
   // Gerçek ses ayrı çalarken avatara sessiz bir ses + kelime süreleri verilir; ağız o kelimelere göre oynar.
   function avSpeak(text, lang, ms) {
+    if (/^stork-/.test(tuAvWhichEl.value)) return;
     if (!avHead || avLoading || !tuAvOnEl.checked || !text) return;
     try {
       try { avHead.audioCtx.resume(); } catch (e) { /* yoksay */ }
@@ -1052,12 +1106,16 @@
       avHead.speakAudio({ audio: buf, words: words, wtimes: wt, wdurations: wd }, { lipsyncLang: "de" });
     } catch (e) { /* avatar çalışmasa da ses devam eder */ }
   }
-  function avStop() { if (avHead) { try { avHead.stopSpeaking(); } catch (e) { /* yoksay */ } } }
+  function avStop() {
+    if (avHead) { try { avHead.stopSpeaking(); } catch (e) { /* yoksay */ } }
+    if (stLive) { try { stLive.stop(); } catch (e) { /* yoksay */ } }
+  }
 
   function stopDg() { avStop(); var a = dgAudio; if (a) { try { a.onended = null; a.onerror = null; a.onplaying = null; a.pause(); } catch (e) { /* yoksay */ } } }
   (function unlockAudio() {   // telefonlar sesi yalnızca dokunuştan sonra serbest bırakır: ilk dokunuşta çalma iznini al
     function go() {
       document.removeEventListener("pointerdown", go, true); document.removeEventListener("keydown", go, true);
+      try { if (stLive && stLive.ctx) stLive.ctx.resume(); } catch (e) { /* yoksay */ }
       try { dgAudio = dgAudio || new Audio(); dgAudio.src = SILENT; var p = dgAudio.play(); if (p && p.catch) p.catch(function () { /* yoksay */ }); } catch (e) { /* yoksay */ }
     }
     document.addEventListener("pointerdown", go, true); document.addEventListener("keydown", go, true);
@@ -1083,6 +1141,7 @@
       .catch(function () { return null; });
   }
   function dgPlay(url, ok, fail, meta) {
+    if (stReady()) { stPlay(url, ok, fail); return; }
     var settled = false, guard = null;
     function fin(f) { if (settled) return; settled = true; clearTimeout(guard); try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } f(); }
     try {
