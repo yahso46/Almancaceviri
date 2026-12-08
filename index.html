@@ -112,7 +112,7 @@
   .tab { flex: 1; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 1rem; cursor: pointer; }
   .tab.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   /* Görüntülü mod: yazı kutuları gizli, avatar büyük, sadece mikrofon */
-  #tutor.video .tulog, #tutor.video #tuIn, #tutor.video #tuSend, #tutor.video #tuHint, #tutor.video #tuRepeat { display: none; }
+  #tutor.video .tulog, #tutor.video #tuIn, #tutor.video #tuSend, #tutor.video #tuRepeat { display: none; }
   #tutor.video #tuAvatar { height: 62vh !important; max-height: 560px; }
   #tutor.video #tuStBox { max-width: min(100%, 58vh) !important; }
   #tutor.video .compose { justify-content: center; }
@@ -245,7 +245,6 @@
           <option value="tr">💬 Lena Türkçe</option>
         </select>
         <button class="sec" id="tuVideo" type="button" aria-pressed="false">🎥 Görüntülü mod</button>
-        <button class="sec" id="tuHint" type="button">İpucu / bilmiyorum</button>
         <button class="sec" id="tuRepeat" type="button">Tekrar dinle</button>
         <button class="sec" id="tuReset" type="button">Yeni konuşma</button>
       </div>
@@ -277,15 +276,6 @@
                 <option value="flux-magdalena-de">Magdalena (Avusturya)</option>
                 <option value="flux-leonie-de">Leonie (İsviçre)</option>
               </optgroup>
-              <optgroup label="Erkek">
-                <option value="flux-benjamin-de">Benjamin (sakin)</option>
-                <option value="flux-moritz-de">Moritz (sakin)</option>
-                <option value="flux-tobias-de">Tobias (sakin)</option>
-                <option value="flux-sven-de">Sven (bilgili)</option>
-                <option value="flux-rolf-de">Rolf (kalın, boğuk)</option>
-                <option value="flux-christian-de">Christian (Avusturya)</option>
-                <option value="flux-yannick-de">Yannick (İsviçre)</option>
-              </optgroup>
             </select>
             <button type="button" class="sec" id="tuVoiceDeTest">Dinle</button></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Türkçe ses</span>
@@ -295,11 +285,6 @@
                 <option value="flux-dilek-tr">Dilek (sıcak)</option>
                 <option value="flux-ecem-tr">Ecem (melodik)</option>
                 <option value="flux-gizem-tr">Gizem (kibar)</option>
-              </optgroup>
-              <optgroup label="Erkek">
-                <option value="flux-emre-tr">Emre (sakin)</option>
-                <option value="flux-mehmet-tr">Mehmet (derin)</option>
-                <option value="flux-serkan-tr">Serkan (kendinden emin)</option>
               </optgroup>
             </select>
             <button type="button" class="sec" id="tuVoiceTrTest">Dinle</button></div>
@@ -313,8 +298,6 @@
             </select></div>
           </div>
         </div>
-        <label><input type="checkbox" id="tuTeach"> Öğretmen modu: Lena hata düzeltsin ve alıştırma yaptırsın (kapalıyken serbest sohbet, konu sınırı yok)</label>
-        <label><input type="checkbox" id="tuTr"> Lena Türkçe de yazsın ve konuşsun (kapalıyken sadece Almanca, daha hızlı)</label>
         <label><input type="checkbox" id="tuAvOn" checked> Avatar göster (3D yüz, ilk açılışta yaklaşık 5-7 MB iner)</label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Avatar</span>
           <select id="tuAvWhich" aria-label="Avatar" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
@@ -344,17 +327,13 @@
             <option value="mid">Orta (2-3 cümle)</option>
             <option value="deep">Derin düşün (uzun, düşünceli, daha yavaş)</option>
           </select></div>
-        <label><input type="checkbox" id="tuAdult"> 18+ sohbet: doğrudan Venice (uncensored) cevaplasın, DeepSeek yedek olsun</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Yazı yapay zekası</span>
+          <select id="tuLlm" aria-label="Yazı yapay zekası" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
+            <option value="deepseek">DeepSeek (reddederse sansürsüze geçer)</option>
+            <option value="venice">Sansürsüz (Venice)</option>
+          </select></div>
         <label><input type="checkbox" id="tuDebug"> Tanı: Lena reddederse nedenini göster</label>
       </div>
-    </section>
-
-    <section class="panel">
-      <details class="tuprof" id="tuProf">
-        <summary id="tuProfSum">Öğrenme profilim</summary>
-        <ul id="tuProfList"></ul>
-        <div class="tubtns"><button class="sec" id="tuProfReset" type="button">Profili sil</button></div>
-      </details>
     </section>
   </div>
 </main>
@@ -780,11 +759,11 @@
 
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
-  var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
+  var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -804,12 +783,7 @@
     try { localStorage.setItem("almanca.lena", tuLenaEl.value); } catch (e) { /* yoksay */ }
     if (tuDictOn) { tuFinishDict(false); tuStartDict(); }   // dinlerken dil değişirse yeni dille yeniden başla
   });
-  try { tuAdultEl.checked = localStorage.getItem("almanca.adult") === "1"; } catch (e) { /* yoksay */ }
-  tuAdultEl.addEventListener("change", function () { try { localStorage.setItem("almanca.adult", tuAdultEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
-  try { tuTeachEl.checked = localStorage.getItem("almanca.teach") === "1"; } catch (e) { /* yoksay */ }
-  tuTeachEl.addEventListener("change", function () { try { localStorage.setItem("almanca.teach", tuTeachEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
-  try { tuTrEl.checked = localStorage.getItem("almanca.tr") === "1"; } catch (e) { /* yoksay */ }
-  tuTrEl.addEventListener("change", function () { try { localStorage.setItem("almanca.tr", tuTrEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
+  try { if (!localStorage.getItem("almanca.llm") && localStorage.getItem("almanca.adult") === "1") localStorage.setItem("almanca.llm", "venice"); } catch (e) { /* yoksay */ }
   try { tuDebugEl.checked = localStorage.getItem("almanca.dbg") === "1"; } catch (e) { /* yoksay */ }
   tuDebugEl.addEventListener("change", function () { try { localStorage.setItem("almanca.dbg", tuDebugEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } tuRender(); if (typeof tuTimShow === "function") tuTimShow(); });
   function tuDbgText(d, showRaw) {
@@ -831,8 +805,7 @@
     }
     return L.join("\n");
   }
-  var tuProfList = $("tuProfList"), tuProfSum = $("tuProfSum");
-  var TU_PHASES = { talk: "Sohbet", diagnose: "Küçük bir kontrol", drill: "Mini egzersiz", build: "Cümleyi büyütüyoruz", combine: "Parçaları birleştiriyoruz", "return": "Konuşmaya dönüyoruz", verify: "Pekiştirme" };
+    var TU_PHASES = { talk: "Sohbet", diagnose: "Küçük bir kontrol", drill: "Mini egzersiz", build: "Cümleyi büyütüyoruz", combine: "Parçaları birleştiriyoruz", "return": "Konuşmaya dönüyoruz", verify: "Pekiştirme" };
   var TU_FREE = { talk: 1, "return": 1, verify: 1, combine: 1 };          // serbest konuşma aşamaları: kalıcılık puanı buradan artar
   var TU_GAPS = [20 * 60000, 86400000, 3 * 86400000, 7 * 86400000, 14 * 86400000];   // 20 dk, 1, 3, 7, 14 gün
   var tu = null, tuSkills = {}, tuResults = [];
@@ -897,26 +870,6 @@
     if (d < 3600000) return Math.max(1, Math.round(d / 60000)) + " dk sonra";
     if (d < 86400000) return Math.round(d / 3600000) + " saat sonra";
     return Math.round(d / 86400000) + " gün sonra";
-  }
-  function tuRenderProfile() {
-    var ids = Object.keys(tuSkills).filter(function (id) { return tuSkills[id].att > 0 || tuSkills[id].errs > 0; });
-    tuProfSum.textContent = "Öğrenme profilim" + (ids.length ? " (" + ids.length + ")" : "");
-    tuProfList.textContent = "";
-    if (!ids.length) { var e = document.createElement("li"); e.className = "empty"; e.textContent = "Henüz kayıt yok. Konuştukça eksiklerin burada birikir."; tuProfList.appendChild(e); return; }
-    ids.sort(function (a, b) { return tuSkills[a].box - tuSkills[b].box || tuSkills[b].lastSeen - tuSkills[a].lastSeen; });
-    ids.forEach(function (id) {
-      var k = tuSkills[id], st = tuStatus(k);
-      var li = document.createElement("li");
-      var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = k.label;
-      var chip = document.createElement("span"); chip.className = "st " + st.c; chip.textContent = st.t; nm.appendChild(chip);
-      li.appendChild(nm);
-      var sm = document.createElement("div"); sm.className = "sm";
-      var avg = k.ms.length ? Math.round(k.ms.reduce(function (a, b) { return a + b; }, 0) / k.ms.length / 100) / 10 : 0;
-      sm.textContent = "Doğru " + k.ok + "/" + k.att + " · yardımsız " + k.unaided + (avg ? " · ort. " + avg + " sn" : "") + (k.due && k.box < 5 ? " · tekrar: " + tuWhen(k.due) : "");
-      li.appendChild(sm);
-      if (k.cause) { var cs = document.createElement("div"); cs.className = "sm"; cs.textContent = k.cause; li.appendChild(cs); }
-      tuProfList.appendChild(li);
-    });
   }
 
   function tuApplySkill(u, ms, freePhase) {
@@ -1017,7 +970,7 @@
   }
 
   function tuBusyUi() {
-    tuSendBtn.disabled = tuBusy; tuMicEl.disabled = tuBusy; tuHintBtn.disabled = tuBusy; tuResetBtn.disabled = tuBusy;
+    tuSendBtn.disabled = tuBusy; tuMicEl.disabled = tuBusy; tuResetBtn.disabled = tuBusy;
     tuRender();
   }
   function tuRenderStatus() {
@@ -1321,7 +1274,7 @@
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
-      debug: tuDebugEl.checked, adult: tuAdultEl.checked, style: tuStyleEl.value, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
+      debug: tuDebugEl.checked, adult: tuLlmEl.value === "venice", style: tuStyleEl.value, tr: false, free: true, lena: tuLenaEl.value
     };
     function fail(e) {
       if (seq !== tuSeq) return;
@@ -1357,7 +1310,7 @@
         if (entry && res && res.debug) entry.dbg = res.debug;
         tuApply({ say: say, phase: "talk", focus: null, parent: null, target: "", memo: "", eval: {}, skills: [] }, ms, phaseBefore, true);
         tuBusy = false; tuStreaming = false;
-        tuSave(); tuBusyUi(); tuRenderProfile();
+        tuSave(); tuBusyUi();
         if (sp) sp.end(); else tuAfterSpeech();
       }).catch(fail);
       return;
@@ -1374,7 +1327,7 @@
       if (!TU_PHASES[j.phase]) j.phase = tu.phase;
       tuApply(j, ms, phaseBefore);
       tuBusy = false;
-      tuSave(); tuBusyUi(); tuRenderProfile();
+      tuSave(); tuBusyUi();
       tuSpeakSegs(say, tuAfterSpeech);
     }).catch(fail);
   }
@@ -1599,7 +1552,6 @@
   });
   tuSendBtn.addEventListener("click", tuSubmit);
   tuIn.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.keyCode === 13) { ev.preventDefault(); tuSubmit(); } });
-  tuHintBtn.addEventListener("click", function () { if (tuBusy || !tu.log.length) return; tuFinishDict(false); tuTurn("", "hint"); });
   tuRepeatBtn.addEventListener("click", function () {
     for (var i = tu.log.length - 1; i >= 0; i--) {
       if (tu.log[i].r === "t") { tuFinishDict(false); tuSpeakSegs(tu.log[i].say.map(function (g) { return { lang: g.lang, text: g.text, speak: true }; }).filter(function (g) { return g.lang === "de" || true; }), tuAfterSpeech); return; }
@@ -1611,10 +1563,6 @@
     tuFinishDict(false);
     if (TTS) { ttsId++; stopDg(); try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
     tu = tuFresh(); tuSave(); tuRender(); tuTurn("", "start");
-  });
-  $("tuProfReset").addEventListener("click", function () {
-    if (!window.confirm("Öğrenme profilindeki tüm kayıtlar silinsin mi?")) return;
-    tuSkills = {}; tuResults = []; tuSave(); tuRenderProfile();
   });
   tuHandsEl.addEventListener("change", tuSave);
   tuAutoEl.addEventListener("change", tuSave);
@@ -1647,7 +1595,7 @@
     if (name !== "listen" && wantListen) { wantListen = false; try { rec.stop(); } catch (e) { /* yoksay */ } }
     if (name !== "tutor") tuFinishDict(false);
     if (name !== "listen") { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } }
-    if (name === "tutor") { tuRender(); tuRenderProfile(); if (!tu.log.length && !tuBusy) tuTurn("", "start"); }
+    if (name === "tutor") { tuRender(); if (!tu.log.length && !tuBusy) tuTurn("", "start"); }
     if (window.__app && window.__app.onTab) window.__app.onTab(name);
   }
   $("tabListen").addEventListener("click", function () { showTab("listen"); });
@@ -1655,7 +1603,7 @@
   $("tabTutor").addEventListener("click", function () { showTab("tutor"); });
   tuLoad();
   tuRender();
-  tuRenderProfile();
+ 
 
   // Kalıp sekmesi (kalip.js) için ortak araçlar
   window.__app = {
