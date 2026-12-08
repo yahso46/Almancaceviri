@@ -203,7 +203,7 @@ module.exports = async function handler(req, res) {
     model: prov.model,
     ...prov.extra,
     temperature: 0.6,
-    max_tokens: 700,
+    max_tokens: 500,
     response_format: { type: "json_object" },
     messages: [{ role: "system", content: SYSTEM }, { role: "user", content: userMsg }],
   });
