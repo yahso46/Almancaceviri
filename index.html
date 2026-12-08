@@ -314,6 +314,7 @@
         </div>
         <label><input type="checkbox" id="tuTeach"> Öğretmen modu: Lena hata düzeltsin ve alıştırma yaptırsın (kapalıyken serbest sohbet, konu sınırı yok)</label>
         <label><input type="checkbox" id="tuTr"> Lena Türkçe de yazsın ve konuşsun (kapalıyken sadece Almanca, daha hızlı)</label>
+        <label><input type="checkbox" id="tuAdult"> 18+ sohbet: doğrudan Venice (uncensored) cevaplasın, DeepSeek yedek olsun</label>
         <label><input type="checkbox" id="tuDebug"> Tanı: Lena reddederse nedenini göster</label>
       </div>
     </section>
@@ -750,7 +751,7 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGDeEl = $("tuVoiceGDe"), tuVoiceGTrEl = $("tuVoiceGTr");
   [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceGDe", tuVoiceGDeEl], ["almanca.voiceGTr", tuVoiceGTrEl]].forEach(function (p) {
@@ -773,6 +774,8 @@
     try { localStorage.setItem("almanca.lena", tuLenaEl.value); } catch (e) { /* yoksay */ }
     if (tuDictOn) { tuFinishDict(false); tuStartDict(); }   // dinlerken dil değişirse yeni dille yeniden başla
   });
+  try { tuAdultEl.checked = localStorage.getItem("almanca.adult") === "1"; } catch (e) { /* yoksay */ }
+  tuAdultEl.addEventListener("change", function () { try { localStorage.setItem("almanca.adult", tuAdultEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
   try { tuTeachEl.checked = localStorage.getItem("almanca.teach") === "1"; } catch (e) { /* yoksay */ }
   tuTeachEl.addEventListener("change", function () { try { localStorage.setItem("almanca.teach", tuTeachEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
   try { tuTrEl.checked = localStorage.getItem("almanca.tr") === "1"; } catch (e) { /* yoksay */ }
@@ -1111,7 +1114,7 @@
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
-      debug: tuDebugEl.checked, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
+      debug: tuDebugEl.checked, adult: tuAdultEl.checked, tr: tuTrEl.checked, free: !tuTeachEl.checked, lena: tuLenaEl.value
     }).then(function (j) {
       if (seq !== tuSeq) return;
       if (!j || !Array.isArray(j.say) || !j.say.length) throw new Error("empty");

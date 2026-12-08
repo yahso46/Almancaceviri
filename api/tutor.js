@@ -125,6 +125,7 @@ function cleanBody(b) {
   const out = {};
   out.start = b.start === true;
   out.free = b.free === true;
+  out.adult = b.adult === true;   // 18+ sohbet: önce Venice (uncensored), DeepSeek yedek
   out.lena = b.lena === "tr" ? "tr" : "de";
   out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
@@ -194,7 +195,7 @@ module.exports = async function handler(req, res) {
   }
   if (!require("../lib/auth").guard(req, res)) return;
 
-  const provs = llm.chain();
+  let provs = llm.chain();
   if (!provs.length) return res.status(500).json({ error: "no_key" });
 
   const origin = req.headers.origin;
@@ -207,6 +208,7 @@ module.exports = async function handler(req, res) {
   const raw = req.body && typeof req.body === "object" ? req.body : {};
   const body = cleanBody(raw);
   if (!body) return res.status(400).json({ error: "bad_request" });
+  if (body.adult) provs = provs.slice().reverse();   // 18+ açıksa sıra tersine: önce Venice, DeepSeek yedek
   const dbg = raw.debug === true;
   const probeP = dbg && !body.start && !body.hint ? probe(provs[0], body.learner) : null;
   let lastDbg = null;
