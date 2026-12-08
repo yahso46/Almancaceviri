@@ -305,6 +305,9 @@
             <option value="deepgram">Deepgram (bip sesi yok)</option>
             <option value="browser">Tarayıcı (bip sesi çıkar)</option>
           </select></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Mikrofon yükseltme</span>
+          <input type="range" id="tuGain" min="1" max="8" step="0.5" value="2" aria-label="Mikrofon yükseltme" style="flex:1;min-width:140px">
+          <span id="tuGainVal" style="min-width:2.5em">2x</span></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><span>Sohbet tarzı</span>
           <select id="tuStyle" aria-label="Sohbet tarzı" style="min-height:40px;border-radius:10px;padding:0 8px;background:#232b36;color:inherit;border:1px solid #3a4452;font:inherit;max-width:100%">
             <option value="short">Kısa cümleler (hızlı)</option>
@@ -748,10 +751,10 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuHintBtn = $("tuHint"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuTrEl = $("tuTr"), tuTeachEl = $("tuTeach"), tuAdultEl = $("tuAdult"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -1179,7 +1182,13 @@
 
   /* Deepgram canlı konuşma tanıma: mikrofon sesini doğrudan Deepgram'a akıtır (geçici anahtar /api/stt-token'dan gelir).
      Tarayıcının kendi tanıması gibi "dronk" bip sesi çıkmaz. Açılamazsa tarayıcı tanımasına geçer. */
-  var tuTok = { t: "", exp: 0 }, tuSttBroken = false;
+  var tuTok = { t: "", exp: 0 }, tuSttBroken = false, tuGainNode = null;
+  function tuGainShow() { tuGainValEl.textContent = (parseFloat(tuGainEl.value) || 1) + "x"; }
+  tuGainShow();
+  tuGainEl.addEventListener("input", function () {
+    tuGainShow();
+    if (tuGainNode) { try { tuGainNode.gain.value = parseFloat(tuGainEl.value) || 1; } catch (e) { /* yoksay */ } }   // konuşurken de ayarlanır
+  });
   tuSttEl.addEventListener("change", function () { tuSttBroken = false; });
   function tuGetToken() {
     if (tuTok.t && Date.now() < tuTok.exp) return Promise.resolve(tuTok.t);
@@ -1201,11 +1210,6 @@
     var st = { sent: 0, msgs: 0, finals: 0, peak: 0, ws: "yok", err: "" }, ac = null, an = null, info = null;
     function startInfo() {   // Tanı kutusu açıkken: bağlantı, gönderilen veri, gelen sonuç ve mikrofon seviyesi
       if (!tuDebugEl.checked) return;
-      try {
-        ac = new (window.AudioContext || window.webkitAudioContext)();
-        an = ac.createAnalyser(); an.fftSize = 512;
-        ac.createMediaStreamSource(stream).connect(an);
-      } catch (e) { an = null; }
       var buf = an ? new Uint8Array(an.fftSize) : null;
       info = setInterval(function () {
         if (dead) return;
@@ -1222,6 +1226,7 @@
     function stopTracks(s) { if (s) { try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* yoksay */ } } }
     function cleanup() {
       dead = true; clearTimeout(idle); clearInterval(info);
+      tuGainNode = null;
       try { if (ac) ac.close(); } catch (e) { /* yoksay */ }
       try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* yoksay */ }
       try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); } } catch (e) { /* yoksay */ }
@@ -1261,7 +1266,19 @@
       var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
       ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang +
         "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
-      rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
+      var recStream = stream;
+      try {   // elle yükseltme: mikrofon > kazanç > sınırlayıcı (bozulmasın) > kayıt
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === "suspended") ac.resume();
+        var gn = ac.createGain(); gn.gain.value = parseFloat(tuGainEl.value) || 1;
+        var cp = ac.createDynamicsCompressor();
+        cp.threshold.value = -18; cp.knee.value = 12; cp.ratio.value = 6; cp.attack.value = 0.003; cp.release.value = 0.2;
+        var dest = ac.createMediaStreamDestination();
+        ac.createMediaStreamSource(stream).connect(gn); gn.connect(cp); cp.connect(dest);
+        an = ac.createAnalyser(); an.fftSize = 512; cp.connect(an);
+        recStream = dest.stream; tuGainNode = gn;
+      } catch (e) { ac = null; an = null; recStream = stream; tuGainNode = null; }
+      rec = new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
       rec.ondataavailable = function (ev) {
         if (!ev.data || !ev.data.size || dead) return;
         if (ws.readyState === 1) { ws.send(ev.data); st.sent += ev.data.size; } else if (ws.readyState === 0) queue.push(ev.data);
