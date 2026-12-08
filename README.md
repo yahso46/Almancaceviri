@@ -28,4 +28,4 @@ Bunlar koda yazılmaz. Vercel > Project > Settings > Environment Variables böl�
 
 Şifre ekranı `gate.js`, kontrol `lib/auth.js` ve `api/login.js` içindedir.
 
-- `TUTOR_API_KEY`: yapay zeka servisinin anahtarı (çeviri, Sohbet ve kalıp işlevlerinin hepsi bunu kullanır; DeepSeek kullanılmaz). `TUTOR_API_URL` (varsayılan https://api.nsfwroleplay.cc/v1/chat/completions) ve `TUTOR_MODEL` (varsayılan `uncensored`) ile değiştirilebilir.
+- `TUTOR_API_KEY`: yapay zeka servisinin anahtarı (çeviri, Sohbet ve kalıp işlevlerinin hepsi bunu kullanır; DeepSeek kullanılmaz). `TUTOR_API_URL` (varsayılan https://api.venice.ai/api/v1/chat/completions) ve `TUTOR_MODEL` (varsayılan `deepseek-v4-1-flash-1017-uncensored`) ile değiştirilebilir.

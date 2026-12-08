@@ -132,6 +132,7 @@ async function probe(prov, text) {
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
       body: JSON.stringify({
         model: prov.model,
+        ...prov.extra,
         temperature: 0.6,
         max_tokens: 150,
         messages: [
@@ -200,6 +201,7 @@ module.exports = async function handler(req, res) {
 
   const payload = JSON.stringify({
     model: prov.model,
+    ...prov.extra,
     temperature: 0.6,
     max_tokens: 700,
     response_format: { type: "json_object" },

@@ -140,6 +140,7 @@ module.exports = async function handler(req, res) {
 
   const payload = JSON.stringify({
     model: prov.model,
+    ...prov.extra,
     temperature: 0.4,
     max_tokens: 600,
     response_format: { type: "json_object" },

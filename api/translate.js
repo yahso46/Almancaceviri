@@ -60,6 +60,7 @@ module.exports = async function handler(req, res) {
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
       body: JSON.stringify({
         model: prov.model,
+        ...prov.extra,
         temperature: 0.2,
         max_tokens: 400,
         response_format: { type: "json_object" },
