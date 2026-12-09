@@ -645,7 +645,7 @@
     }
     dgFetch(text, lang.indexOf("tr") === 0 ? "tr" : "de").then(function (url) {
       if (id !== ttsId) { if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } } return; }
-      if (!url) { dbg("Deepgram sesi alınamadı, telefon sesine geçildi"); browserSpeak(text, lang, id); return; }
+      if (!url) { dbg("Deepgram sesi alınamadı, telefon sesine geçildi"); tabError("Deepgram sesi alınamadı (giriş, anahtar ya da bağlantı sorunu olabilir), telefon sesi okuyor."); browserSpeak(text, lang, id); return; }
       dgPlayNormal(url, function () { endSpeak(id); }, function () { if (id === ttsId) browserSpeak(text, lang, id); });
     });
   }
