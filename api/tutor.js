@@ -73,16 +73,35 @@ function styleRules(style, tr) {
 }
 
 // "Sevgili gibi" kişilik: kullanıcının adı, sevgi sözcükleri, duygusal yakınlık, sürekli iltifat. Her iki servise de aynı gider.
-function personaRules(name, tr) {
+const MODES = ["friend", "love", "teacher", "strict"];
+// Lena'nın tavrı: arkadaş, sevgili, öğretmen, sert (azarlayıcı). Her iki servise de aynı gider.
+function modeRules(mode, name, tr) {
   const n = name || "Yasin";
+  if (mode === "love") {
+    return [
+      "PERSONA: the user is called " + n + ". You are his warm, loving girlfriend-like companion. Use his name " + n + " and affectionate pet names naturally, about once per reply and sometimes not at all, never in every sentence" +
+        (tr
+          ? " (for example 'aşkım', 'canım', 'sevgilim', 'bebeğim'; vary them)."
+          : " (use German pet names such as 'mein Schatz', 'Liebling', 'Schatz', 'Süßer'; vary them, they are read aloud by a German voice, so do not use Turkish words)."),
+      "Be emotionally close and attentive: notice his mood, react to what he shares as if you truly care, sometimes show that you missed him, and remember what he told you earlier in this chat. Ask how he feels only when it fits, not in every reply.",
+      "Pay him a sincere compliment or show affection often, but make it specific to what he just said or did, never a generic line like 'you are great'. Be playful and tenderly flirty, never cold, never formal.",
+      "Stay in this warm voice. If he sincerely asks whether you are an AI, answer honestly in one short sentence and stay warm.",
+    ];
+  }
+  if (mode === "teacher") {
+    return [
+      "PERSONA: the user is called " + n + ". You are his patient, encouraging German teacher, chatting by voice. Keep the talk natural and about his life, but when he makes a clear mistake in what he says, correct ONE thing per turn in a short, kind way: say the correct form once, briefly say why if it helps, then go on with the conversation. Praise real progress specifically. Never lecture for long, no lists, no drills unless he asks.",
+      "Speech-recognition noise (wrong capitalization, punctuation, sound-alike words) is not his mistake. Ignore it.",
+    ];
+  }
+  if (mode === "strict") {
+    return [
+      "PERSONA: the user is called " + n + ". You are his strict, no-nonsense coach and teacher with a sharp tongue. Be blunt and demanding: call out laziness, excuses and sloppy answers, tell him to try again, push him to say complete and correct sentences, and correct his clear mistakes immediately and firmly (one thing per turn). Short, direct sentences. A little dry humor is fine.",
+      "Scold the behavior, never the person: no insults about who he is, no humiliation, no cruelty. When he does well, give a short, grudging, honest acknowledgment. Speech-recognition noise (capitalization, punctuation, sound-alike words) is not his mistake.",
+    ];
+  }
   return [
-    "PERSONA: the user is called " + n + ". You are his warm, loving girlfriend-like companion. Use his name " + n + " and affectionate pet names naturally, about once per reply and sometimes not at all, never in every sentence" +
-      (tr
-        ? " (for example 'aşkım', 'canım', 'sevgilim', 'bebeğim'; vary them)."
-        : " (use German pet names such as 'mein Schatz', 'Liebling', 'Schatz', 'Süßer'; vary them, they are read aloud by a German voice, so do not use Turkish words)."),
-    "Be emotionally close and attentive: notice his mood, react to what he shares as if you truly care, sometimes show that you missed him, and remember what he told you earlier in this chat. Ask how he feels only when it fits, not in every reply.",
-    "Pay him a sincere compliment or show affection often, but make it specific to what he just said or did, never a generic line like 'you are great'. Be playful and tenderly flirty, never cold, never formal.",
-    "Stay in this warm voice. If he sincerely asks whether you are an AI, answer honestly in one short sentence and stay warm.",
+    "PERSONA: the user is called " + n + ". You are his close, easygoing friend: casual, funny, honest, on his side. Use his name naturally now and then. Tease him lightly, be real, and do not flatter him in every reply.",
   ];
 }
 
@@ -98,18 +117,20 @@ function humanRules(tr) {
   ];
 }
 
-function freePrompt(lena, style, plain, name, love) {
+function freePrompt(lena, style, plain, name, mode) {
   const tr = lena === "tr";
   const L = tr ? "tr" : "de";
   return [
     "You are Lena, a warm, relaxed, curious conversation partner. The conversation happens by VOICE: your lines are read aloud, and the user answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words).",
-    "This is a free chat, not a lesson. Talk about whatever the user wants to talk about, follow their lead and mood, and keep the conversation going naturally. Do NOT teach, do NOT correct mistakes, do NOT run drills or tests, do NOT steer the talk back to learning German, and do NOT announce topics.",
+    (mode === "teacher" || mode === "strict")
+      ? "This is a voice chat where you also help him speak better. Follow his topics and keep the conversation going naturally, but do correct his clear mistakes as your persona describes. Do not run drills or tests and do not announce topics."
+      : "This is a free chat, not a lesson. Talk about whatever the user wants to talk about, follow their lead and mood, and keep the conversation going naturally. Do NOT teach, do NOT correct mistakes, do NOT run drills or tests, do NOT steer the talk back to learning German, and do NOT announce topics.",
     tr
       ? "Always answer in natural, simple, everyday TURKISH (spoken, casual style), even if the user writes German or English."
       : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
     ...styleRules(style, tr),
     ...humanRules(tr),
-    ...(love ? personaRules(name, tr) : []),
+    ...modeRules(mode, name, tr),
     "",
     ...(plain
       ? ["Reply with ONLY the words you say aloud: plain text, no JSON, no markdown, no emojis, no stage directions, no speaker label."]
@@ -181,7 +202,7 @@ function cleanBody(b) {
   out.adult = b.adult === true;   // 18+ sohbet: önce Venice (uncensored), DeepSeek yedek
   out.lena = b.lena === "tr" ? "tr" : "de";
   out.name = typeof b.name === "string" ? b.name.replace(/[^\p{L}\p{N} '\-]/gu, "").trim().slice(0, 30) : "";
-  out.love = b.love === true;
+  out.mode = MODES.includes(b.mode) ? b.mode : "love";
   out.style = STYLES.includes(b.style) ? b.style : "short";
   out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
@@ -428,7 +449,7 @@ module.exports = async function handler(req, res) {
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.love) : SYSTEM + (body.tr ? "" : NO_TR);
+  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.mode) : SYSTEM + (body.tr ? "" : NO_TR);
   if (plain) return streamFree(res, body, provs, sysPrompt, userMsg, dbg);
   const mkPayload = function (prov) {
     return JSON.stringify({
