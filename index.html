@@ -466,8 +466,9 @@
   function dbg(m) {
     dbgLines.push(new Date().toLocaleTimeString("tr-TR") + "  " + m);
     if (dbgLines.length > 14) dbgLines.shift();
-    dbgEl.textContent = dbgLines.join("\n");
+    dbgEl.textContent = (dgInfo ? dgInfo + "\n" : "") + dbgLines.join("\n");
   }
+  var dgInfo = "";
   function setError(msg) { errEl.textContent = msg || ""; }
   var curTab = "listen";
   // Hata mesajını o an görünen sekmede göster.
@@ -752,11 +753,22 @@
   function DgRec() {
     var self = this;
     this.isDg = true; this.lang = "de-DE"; this.continuous = true; this.interimResults = true; this.maxAlternatives = 1;
-    var ws = null, mr = null, stream = null, ac = null, dead = true, results = [], cur = -1, spoke = false, queue = [], timer = null;
+    var ws = null, mr = null, stream = null, ac = null, an = null, dead = true, results = [], cur = -1, spoke = false, queue = [], timer = null, info = null;
+    var st = { ws: "bağlanıyor", sent: 0, msgs: 0, finals: 0, peak: 0, err: "" };
+    function startInfo() {   // Teşhis kutusunda canlı durum: bağlantı, giden veri, gelen sonuç, ses seviyesi
+      clearInterval(info);
+      var buf = an ? new Uint8Array(an.fftSize) : null;
+      info = setInterval(function () {
+        if (an) { an.getByteTimeDomainData(buf); var pk = 0; for (var i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i] - 128)); st.peak = Math.max(st.peak * 0.7, pk); }
+        dgInfo = "🎙 Deepgram · bağlantı: " + st.ws + " · giden: " + Math.round(st.sent / 1024) + " KB · sonuç: " + st.msgs + " (kesin " + st.finals + ") · ses: " +
+          Math.min(100, Math.round(st.peak / 128 * 100)) + "%" + (st.err ? " · " + st.err : "");
+        dbgEl.textContent = dgInfo + "\n" + dbgLines.join("\n");
+      }, 400);
+    }
     function mk(t, fin) { var a = [{ transcript: t }]; a.isFinal = fin; return a; }
     function emit(i) { if (self.onresult) self.onresult({ resultIndex: i, results: results }); }
     function cleanup() {
-      clearTimeout(timer); lsGainNode = null;
+      clearTimeout(timer); lsGainNode = null; clearInterval(info); an = null; dgInfo = "";
       try { if (ac) ac.close(); } catch (e) { /* yoksay */ } ac = null;
       try { if (mr && mr.state !== "inactive") mr.stop(); } catch (e) { /* yoksay */ } mr = null;
       try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = ws.onopen = null; ws.close(); } } catch (e) { /* yoksay */ } ws = null;
@@ -776,6 +788,7 @@
     this.start = function () {
       if (!dead) throw new Error("zaten çalışıyor");
       dead = false; results = []; cur = -1; spoke = false; queue = [];
+      st = { ws: "bağlanıyor", sent: 0, msgs: 0, finals: 0, peak: 0, err: "" };
       var lang = (this.lang || "de-DE").slice(0, 2) === "tr" ? "tr" : "de";
       var strP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
         .then(function (st) { if (dead) { st.getTracks().forEach(function (t) { t.stop(); }); return null; } stream = st; if (self.onaudiostart) self.onaudiostart(); return st; });
@@ -794,19 +807,23 @@
           cp.threshold.value = -26; cp.knee.value = 18; cp.ratio.value = 10; cp.attack.value = 0.003; cp.release.value = 0.2;
           var dest = ac.createMediaStreamDestination();
           ac.createMediaStreamSource(stream).connect(gn); gn.connect(cp); cp.connect(dest);
+          an = ac.createAnalyser(); an.fftSize = 512; cp.connect(an);
           recStream = dest.stream;
-        } catch (e) { ac = null; recStream = stream; }
+        } catch (e) { ac = null; an = null; recStream = stream; }
+        startInfo();
         mr = new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
         mr.ondataavailable = function (ev) {
           if (!ev.data || !ev.data.size || dead || !ws) return;
-          if (ws.readyState === 1) ws.send(ev.data); else if (ws.readyState === 0) queue.push(ev.data);
+          if (ws.readyState === 1) { ws.send(ev.data); st.sent += ev.data.size; } else if (ws.readyState === 0) queue.push(ev.data);
         };
         mr.start(250);
         var opened = false;
-        ws.onopen = function () { opened = true; queue.forEach(function (b) { ws.send(b); }); queue = []; if (self.onstart) self.onstart(); };
+        ws.onopen = function () { opened = true; st.ws = "açık"; queue.forEach(function (b) { ws.send(b); st.sent += b.size; }); queue = []; if (self.onstart) self.onstart(); };
         ws.onmessage = function (ev) {
           if (dead) return;
           var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+          if (m && m.type === "Results") { st.msgs++; if (m.is_final) st.finals++; }
+          else if (m && (m.err_code || m.error)) st.err = String(m.err_code || m.error).slice(0, 60);
           if (!m || m.type !== "Results" || !m.channel || !m.channel.alternatives || !m.channel.alternatives[0]) return;
           var t = String(m.channel.alternatives[0].transcript || "").trim();
           if (t && !spoke) { spoke = true; if (self.onspeechstart) self.onspeechstart(); }
@@ -819,8 +836,8 @@
             emit(cur);
           }
         };
-        ws.onerror = function () { if (!opened) fail(new Error("bağlantı")); };
-        ws.onclose = function (ev) { if (dead) return; if (!opened) fail(new Error("bağlantı " + ((ev && ev.code) || ""))); else finish(); };
+        ws.onerror = function () { st.err = "bağlantı hatası"; if (!opened) fail(new Error("bağlantı")); };
+        ws.onclose = function (ev) { st.ws = "kapandı " + ((ev && ev.code) || ""); if (dead) return; if (!opened) fail(new Error("bağlantı " + ((ev && ev.code) || ""))); else finish(); };
       }).catch(fail);
     };
     this.stop = function () {
