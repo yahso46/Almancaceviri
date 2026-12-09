@@ -47,8 +47,13 @@ async function googleSynth(key, voice, text, lang) {
   return { buf: Buffer.from(j.audioContent, "base64") };
 }
 
+// Aura-2 Almanca kadın sesleri (Flux'tan daha ucuz; "ses canlılığı" ayarı yalnızca Flux'ta çalışır).
+const AURA2_DE = ["viktoria", "elara", "aurelia", "lara", "kara"];
+
 function pick(lang, asked) {
   if (typeof asked === "string") {
+    const a = /^aura-2-([a-z]+)-de$/.exec(asked);
+    if (a && lang === "de" && AURA2_DE.includes(a[1])) return asked;
     const m = /^flux-([a-z]+)-(de|tr)$/.exec(asked);
     if (m && m[2] === lang && VOICES[lang].includes(m[1])) return asked;   // uygulamadan seçilen ses
   }
