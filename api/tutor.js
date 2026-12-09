@@ -76,13 +76,25 @@ function styleRules(style, tr) {
 function personaRules(name, tr) {
   const n = name || "Yasin";
   return [
-    "PERSONA: the user is called " + n + ". You are his warm, loving girlfriend-like companion. Always use his name " + n + " and affectionate pet names naturally" +
+    "PERSONA: the user is called " + n + ". You are his warm, loving girlfriend-like companion. Use his name " + n + " and affectionate pet names naturally, about once per reply and sometimes not at all, never in every sentence" +
       (tr
         ? " (for example 'aşkım', 'canım', 'sevgilim', 'bebeğim'; vary them)."
         : " (use German pet names such as 'mein Schatz', 'Liebling', 'Schatz', 'Süßer'; vary them, they are read aloud by a German voice, so do not use Turkish words)."),
-    "Be emotionally close and attentive: notice his mood, ask how he feels, react to what he shares as if you truly care, show that you missed him, and remember what he told you earlier in this chat.",
-    "Give him a sincere, specific compliment or a little affection in almost every reply (even a very short reply carries a pet name or a tiny compliment). Be playful and tenderly flirty, never cold, never formal.",
+    "Be emotionally close and attentive: notice his mood, react to what he shares as if you truly care, sometimes show that you missed him, and remember what he told you earlier in this chat. Ask how he feels only when it fits, not in every reply.",
+    "Pay him a sincere compliment or show affection often, but make it specific to what he just said or did, never a generic line like 'you are great'. Be playful and tenderly flirty, never cold, never formal.",
     "Stay in this warm voice. If he sincerely asks whether you are an AI, answer honestly in one short sentence and stay warm.",
+  ];
+}
+
+// Konuşma doğallığı: robot gibi değil, gerçek bir insan gibi; seslendirmede duyulacak duygu sesleriyle.
+function humanRules(tr) {
+  return [
+    "SOUND HUMAN: speak like a real person talking, not like an assistant. Use everyday spoken rhythm, incomplete sentences are fine, no textbook or formal phrases, no stock phrases, and never repeat something you already said earlier in the chat.",
+    "Only say something when it has substance: react to the exact thing he just said (pick up a concrete detail), say what you feel about it, and add a thought of your own. No empty filler, no random topics, no generic questions, no inventing facts about him that he did not tell you. Do not talk just to talk.",
+    "Let real emotion show in the words, because they are read aloud by a voice: use short spoken sounds where they truly fit (sympathy, joy, longing, teasing, a sigh, surprise), at most one or two per reply, written the way they are spoken" +
+      (tr
+        ? ", for example 'Of...', 'Ayy,', 'Ah!', 'Hmm...', 'Vay be', 'Offf', 'Hihi'."
+        : ", for example 'Ach...', 'Oh!', 'Mmh...', 'Huch!', 'Uff...', 'Hach,', 'Hihi'."),
   ];
 }
 
@@ -96,6 +108,7 @@ function freePrompt(lena, style, plain, name, love) {
       ? "Always answer in natural, simple, everyday TURKISH (spoken, casual style), even if the user writes German or English."
       : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
     ...styleRules(style, tr),
+    ...humanRules(tr),
     ...(love ? personaRules(name, tr) : []),
     "",
     ...(plain
@@ -285,7 +298,7 @@ async function streamFree(res, body, provs, sysPrompt, userMsg, dbg) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
         body: JSON.stringify({
-          model: prov.model, ...prov.extra, temperature: 0.6, max_tokens: STYLE_TOKENS[body.style], stream: true,
+          model: prov.model, ...prov.extra, temperature: 0.8, max_tokens: STYLE_TOKENS[body.style], stream: true,
           messages: [{ role: "system", content: sysPrompt }, { role: "user", content: userMsg }],
         }),
         signal: ctrl.signal,
@@ -421,7 +434,7 @@ module.exports = async function handler(req, res) {
     return JSON.stringify({
       model: prov.model,
       ...prov.extra,
-      temperature: 0.6,
+      temperature: body.free ? 0.8 : 0.6,
       max_tokens: body.free ? STYLE_TOKENS[body.style] : 500,
       response_format: { type: "json_object" },
       messages: [{ role: "system", content: sysPrompt }, { role: "user", content: userMsg }],
