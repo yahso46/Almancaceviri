@@ -1469,16 +1469,33 @@
       (tuTim.full ? " · tüm cevap: " + sec(tuTim.sent, tuTim.full) : "") + (tuTim.silence ? " · susma→gönderme: " + sec(tuTim.silence, tuTim.sent) : "");
   }
   function dgFetch(text, lang, first) {
-    return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    var body = JSON.stringify({
       text: text, lang: lang === "tr" ? "tr" : "de",
       provider: tuTtsEl.value === "google" ? "google" : "deepgram",
       voice: tuTtsEl.value === "google" ? (lang === "tr" ? (tuVoiceGEl.value === "m" ? "tr-TR-Wavenet-B" : "tr-TR-Wavenet-A") : (tuVoiceGEl.value === "m" ? "de-DE-Wavenet-B" : "de-DE-Wavenet-F")) : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
       expressivity: parseInt(tuExprEl.value, 10) || 0
-    }) })
+    });
+    // Ses önbelleği: aynı ses + aynı metin tekrar istenirse (Tekrar dinle) Deepgram'a yeni istek gitmez.
+    var hit = dgCache[body];
+    if (hit) {
+      delete dgCache[body]; dgCache[body] = hit;   // en son kullanılan sona
+      if (first && !tuTim.ttsReady) { tuTim.ttsReady = Date.now(); tuTimShow(); }
+      return Promise.resolve(URL.createObjectURL(hit));
+    }
+    return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: body })
       .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); })
-      .then(function (b) { if (first && !tuTim.ttsReady) { tuTim.ttsReady = Date.now(); tuTimShow(); } return URL.createObjectURL(b); })
+      .then(function (b) {
+        if (b && b.size) {
+          dgCache[body] = b;
+          var ks = Object.keys(dgCache);
+          while (ks.length > DG_CACHE_MAX) delete dgCache[ks.shift()];
+        }
+        if (first && !tuTim.ttsReady) { tuTim.ttsReady = Date.now(); tuTimShow(); }
+        return URL.createObjectURL(b);
+      })
       .catch(function () { return null; });
   }
+  var dgCache = {}, DG_CACHE_MAX = 80;
   function dgPlay(url, ok, fail, meta) {
     if (stReady()) { stPlay(url, ok, fail); return; }
     if (simChosen()) { simPlay(url, ok, function () { dgPlayNormal(url, ok, fail, meta); }); return; }
