@@ -445,6 +445,45 @@
 (function () {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var $ = function (id) { return document.getElementById(id); };
+  // Tek ortak ses bağlamı: iOS Safari bağlamı yalnızca dokunma anında açar, o yüzden mikrofon düğmesine basılınca hazırlanır.
+  var sharedAC = null;
+  function getAC() {
+    try {
+      if (!sharedAC || sharedAC.state === "closed") sharedAC = new (window.AudioContext || window.webkitAudioContext)();
+      if (sharedAC.state === "suspended") sharedAC.resume();
+    } catch (e) { sharedAC = null; }
+    return sharedAC;
+  }
+  // MediaRecorder gibi davranan ham ses (PCM16, 16 kHz) göndericisi. iOS Safari webm/opus yapamaz, mp4'ü de Deepgram canlı akışta sağlıklı okuyamaz.
+  function pcmRecorder(ac, node) {
+    var r = { state: "inactive", ondataavailable: null }, sp = null, mute = null;
+    r.start = function () {
+      sp = ac.createScriptProcessor(4096, 1, 1);
+      mute = ac.createGain(); mute.gain.value = 0;     // işlemcinin çalışması için çıkışa bağlı olmalı, ama sessiz
+      var ratio = ac.sampleRate / 16000, pos = 0;
+      sp.onaudioprocess = function (e) {
+        var inp = e.inputBuffer.getChannelData(0), out = [], p = pos;
+        while (p + ratio <= inp.length) {
+          var a = Math.floor(p), b = Math.max(a + 1, Math.floor(p + ratio)), sum = 0;
+          for (var j = a; j < b; j++) sum += inp[j];
+          var v = Math.max(-1, Math.min(1, sum / (b - a)));
+          out.push(v < 0 ? v * 32768 : v * 32767);
+          p += ratio;
+        }
+        pos = p - inp.length;
+        if (out.length && r.ondataavailable) r.ondataavailable({ data: new Blob([Int16Array.from(out).buffer]) });
+      };
+      node.connect(sp); sp.connect(mute); mute.connect(ac.destination);
+      r.state = "recording";
+    };
+    r.stop = function () {
+      r.state = "inactive";
+      try { if (sp) { sp.onaudioprocess = null; sp.disconnect(); } } catch (e) { /* yoksay */ }
+      try { if (mute) mute.disconnect(); } catch (e) { /* yoksay */ }
+      try { node.disconnect(sp); } catch (e) { /* yoksay */ }
+    };
+    return r;
+  }
   var mic = $("mic"), statusEl = $("status"), errEl = $("err"), liveEl = $("live"), liveTrEl = $("liveTr");
   var logEl = $("log"), dirEl = $("dir"), dbgEl = $("dbg");
 
@@ -753,7 +792,7 @@
   function DgRec() {
     var self = this;
     this.isDg = true; this.lang = "de-DE"; this.continuous = true; this.interimResults = true; this.maxAlternatives = 1;
-    var ws = null, mr = null, stream = null, ac = null, an = null, dead = true, results = [], cur = -1, spoke = false, queue = [], timer = null, info = null;
+    var ws = null, mr = null, stream = null, ac = null, an = null, nodes = [], dead = true, results = [], cur = -1, spoke = false, queue = [], timer = null, info = null;
     var st = { ws: "bağlanıyor", sent: 0, msgs: 0, finals: 0, peak: 0, err: "" };
     function startInfo() {   // Teşhis kutusunda canlı durum: bağlantı, giden veri, gelen sonuç, ses seviyesi
       clearInterval(info);
@@ -769,8 +808,8 @@
     function emit(i) { if (self.onresult) self.onresult({ resultIndex: i, results: results }); }
     function cleanup() {
       clearTimeout(timer); lsGainNode = null; clearInterval(info); an = null; dgInfo = "";
-      try { if (ac) ac.close(); } catch (e) { /* yoksay */ } ac = null;
       try { if (mr && mr.state !== "inactive") mr.stop(); } catch (e) { /* yoksay */ } mr = null;
+      nodes.forEach(function (n) { try { n.disconnect(); } catch (e) { /* yoksay */ } }); nodes = []; ac = null;
       try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = ws.onopen = null; ws.close(); } } catch (e) { /* yoksay */ } ws = null;
       if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* yoksay */ } stream = null; }
     }
@@ -795,23 +834,24 @@
       Promise.all([tuGetToken(), strP]).then(function (a) {
         if (dead || !a[1]) return;
         var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
-        ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang +
+        var usePcm = !mime || !/webm|ogg/.test(mime);   // iOS Safari: ham ses gönder
+        ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang + (usePcm ? "&encoding=linear16&sample_rate=16000" : "") +
           "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
-        var recStream = stream;
+        var recStream = stream, cp = null;
         try {
-          ac = new (window.AudioContext || window.webkitAudioContext)();
-          if (ac.state === "suspended") ac.resume();
+          ac = getAC(); if (!ac) throw new Error("ses bağlamı yok");
           var gn = ac.createGain();
           gn.gain.value = parseFloat(lsGainEl.value) || 16; lsGainNode = gn;
-          var cp = ac.createDynamicsCompressor();   // yalnızca patlamayı önleyen sınırlayıcı: sessiz sesi bastırmaz
+          cp = ac.createDynamicsCompressor();   // yalnızca patlamayı önleyen sınırlayıcı: sessiz sesi bastırmaz
           cp.threshold.value = -6; cp.knee.value = 6; cp.ratio.value = 20; cp.attack.value = 0.002; cp.release.value = 0.15;
-          var dest = ac.createMediaStreamDestination();
-          ac.createMediaStreamSource(stream).connect(gn); gn.connect(cp); cp.connect(dest);
-          an = ac.createAnalyser(); an.fftSize = 512; cp.connect(an);
-          recStream = dest.stream;
+          var srcN = ac.createMediaStreamSource(stream);
+          srcN.connect(gn); gn.connect(cp); nodes = [srcN, gn, cp];
+          an = ac.createAnalyser(); an.fftSize = 512; cp.connect(an); nodes.push(an);
+          if (!usePcm) { var dest = ac.createMediaStreamDestination(); cp.connect(dest); nodes.push(dest); recStream = dest.stream; }
         } catch (e) { ac = null; an = null; recStream = stream; }
+        if (usePcm && !ac) throw new Error("ses işlenemedi");
         startInfo();
-        mr = new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
+        mr = usePcm ? pcmRecorder(ac, cp) : new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
         mr.ondataavailable = function (ev) {
           if (!ev.data || !ev.data.size || dead || !ws) return;
           if (ws.readyState === 1) { ws.send(ev.data); st.sent += ev.data.size; } else if (ws.readyState === 0) queue.push(ev.data);
@@ -957,6 +997,7 @@
   }
 
   mic.addEventListener("click", function () {
+    getAC();
     if (wantListen) {
       wantListen = false;
       if (ttsPause) { ttsPause = false; ttsId++; stopDg(); try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); uiStopped(); return; }
@@ -1701,7 +1742,7 @@
   }
   function tuRunDictDg() {
     var dead = false, ended = false, opened = false, ws = null, rec = null, stream = null, queue = [], finals = "", interim = "", shown = "", idle = null;
-    var st = { sent: 0, msgs: 0, finals: 0, peak: 0, ws: "yok", err: "" }, ac = null, an = null, info = null;
+    var st = { sent: 0, msgs: 0, finals: 0, peak: 0, ws: "yok", err: "" }, ac = null, an = null, info = null, nodes = [];
     function startInfo() {   // Tanı kutusu açıkken: bağlantı, gönderilen veri, gelen sonuç ve mikrofon seviyesi
       if (!tuDebugEl.checked) return;
       var buf = an ? new Uint8Array(an.fftSize) : null;
@@ -1721,8 +1762,8 @@
     function cleanup() {
       dead = true; clearTimeout(idle); clearInterval(info);
       tuGainNode = null;
-      try { if (ac) ac.close(); } catch (e) { /* yoksay */ }
       try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* yoksay */ }
+      nodes.forEach(function (n) { try { n.disconnect(); } catch (e) { /* yoksay */ } }); nodes = []; ac = null;
       try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); } } catch (e) { /* yoksay */ }
       stopTracks(stream);
     }
@@ -1758,21 +1799,23 @@
     Promise.all([tuGetToken(), strP]).then(function (a) {
       if (dead || tuDict !== dg || !a[1]) { if (a[1] && !stream) stopTracks(a[1]); return; }
       var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
-      ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang +
+      var usePcm = !mime || !/webm|ogg/.test(mime);   // iOS Safari: ham ses gönder
+      ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang + (usePcm ? "&encoding=linear16&sample_rate=16000" : "") +
         "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
-      var recStream = stream;
+      var recStream = stream, cp = null;
       try {   // elle yükseltme: mikrofon > kazanç > sınırlayıcı (bozulmasın) > kayıt
-        ac = new (window.AudioContext || window.webkitAudioContext)();
-        if (ac.state === "suspended") ac.resume();
+        ac = getAC(); if (!ac) throw new Error("ses bağlamı yok");
         var gn = ac.createGain(); gn.gain.value = parseFloat(tuGainEl.value) || 1;
-        var cp = ac.createDynamicsCompressor();
+        cp = ac.createDynamicsCompressor();
         cp.threshold.value = -26; cp.knee.value = 18; cp.ratio.value = 10; cp.attack.value = 0.003; cp.release.value = 0.2;
-        var dest = ac.createMediaStreamDestination();
-        ac.createMediaStreamSource(stream).connect(gn); gn.connect(cp); cp.connect(dest);
-        an = ac.createAnalyser(); an.fftSize = 512; cp.connect(an);
-        recStream = dest.stream; tuGainNode = gn;
+        var srcN = ac.createMediaStreamSource(stream);
+        srcN.connect(gn); gn.connect(cp); nodes = [srcN, gn, cp];
+        an = ac.createAnalyser(); an.fftSize = 512; cp.connect(an); nodes.push(an);
+        if (!usePcm) { var dest = ac.createMediaStreamDestination(); cp.connect(dest); nodes.push(dest); recStream = dest.stream; }
+        tuGainNode = gn;
       } catch (e) { ac = null; an = null; recStream = stream; tuGainNode = null; }
-      rec = new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
+      if (usePcm && !ac) throw new Error("ses işlenemedi");
+      rec = usePcm ? pcmRecorder(ac, cp) : new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
       rec.ondataavailable = function (ev) {
         if (!ev.data || !ev.data.size || dead) return;
         if (ws.readyState === 1) { ws.send(ev.data); st.sent += ev.data.size; } else if (ws.readyState === 0) queue.push(ev.data);
@@ -1848,6 +1891,7 @@
   }
 
   tuMicEl.addEventListener("click", function () {
+    getAC();
     if (tuDictOn) { tuSilenceDone(); return; }     // dokununca söylemeyi bitirir ve hemen gönderir
     tuStartDict();
   });
