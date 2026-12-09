@@ -222,7 +222,7 @@ module.exports = async function handler(req, res) {
   const gemini = b.provider === "gemini";
   const vtxKey = process.env.GEMINI_API_KEY;   // Vertex / Agent Platform anahtarı ("AQ." ile başlar); varsa Gemini sesi buradan gelir
   const key = gemini && vtxKey ? vtxKey : (google || gemini) ? process.env.GOOGLE_TTS_API_KEY : xai ? process.env.XAI_API_KEY : process.env.DEEPGRAM_API_KEY;
-  if (!key) return res.status(503).json({ error: "no_key" });
+  if (!key) { console.error("tts no_key provider=" + b.provider); return res.status(503).json({ error: "no_key", provider: String(b.provider || "deepgram").slice(0, 12) }); }
   const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
   const lang = b.lang === "tr" ? "tr" : "de";

@@ -1529,7 +1529,7 @@
       return Promise.resolve(URL.createObjectURL(hit));
     }
     return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: body })
-      .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); })
+      .then(function (r) { if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error("http_" + r.status + (j.error ? " " + j.error : "") + (j.status ? " " + j.status : "")); }); return r.blob(); })
       .then(function (b) {
         if (b && b.size) {
           dgCache[body] = b;
