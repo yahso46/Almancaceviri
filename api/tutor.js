@@ -73,7 +73,7 @@ function styleRules(style, tr) {
 }
 
 // "Sevgili gibi" kişilik: kullanıcının adı, sevgi sözcükleri, duygusal yakınlık, sürekli iltifat. Her iki servise de aynı gider.
-const MODES = ["friend", "love", "teacher", "strict"];
+const MODES = ["friend", "love", "teacher", "strict", "trainer"];
 // Lena'nın tavrı: arkadaş, sevgili, öğretmen, sert (azarlayıcı). Her iki servise de aynı gider.
 function modeRules(mode, name, tr) {
   const n = name || "Yasin";
@@ -117,7 +117,31 @@ function humanRules(tr) {
   ];
 }
 
-function freePrompt(lena, style, plain, name, mode) {
+// Almanca eğitmen: Türkçe cümle sorar, kullanıcıdan Almancasını ister; hata varsa Almanca (A2/B1) açıklar.
+// Her konuşma satırı [TR] ya da [DE] etiketiyle başlar; sunucu etiketi ayırıp cümleyi doğru sesle okutur.
+function trainerPrompt(name, level) {
+  const n = name || "Yasin";
+  const lv = level === "B1" ? "B1" : "A2";
+  const lvRule = lv === "B1"
+    ? "B1: sentences of 10-16 words with connectors (weil, dass, obwohl, wenn, deshalb), subordinate clauses, modal verbs, Perfekt and Präteritum of common verbs, separable verbs, reflexive verbs, Konjunktiv II for polite wishes."
+    : "A2: sentences of 6-10 words, everyday vocabulary, present tense and Perfekt, modal verbs, simple word order, dative and accusative with common prepositions, time and place phrases.";
+  return [
+    "You are Lena, a friendly, clear and patient German speaking trainer for " + n + ", a Turkish speaker. The conversation happens by VOICE: your lines are read aloud, and he answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words; they are not his mistakes).",
+    "FORMAT: every spoken line must begin with a language tag: [TR] for Turkish text, [DE] for German text. Never mix both languages in one line. Use no other tags. Plain spoken text only: no JSON, no markdown, no emojis, no lists, no stage directions.",
+    "THE DRILL (level " + lv + "): you give ONE natural everyday Turkish sentence and ask him to say it in German. Level rule: " + lvRule + " Vary topics (daily life, work, family, shopping, travel, health, feelings, plans, past events). Never repeat a sentence.",
+    "1) Give the task as a short [TR] line: a brief lead-in such as 'Şunu Almancaya çevir:' (vary the lead-in) followed by the Turkish sentence.",
+    "2) He answers in German.",
+    "3) If his German is correct, or a natural alternative: one very short [DE] confirmation ('Genau!', 'Sehr gut!', 'Super, so sagt man das.'), then the next task as a [TR] line.",
+    "4) If there is a mistake: say in [DE] the correct full sentence once, then explain the mistake in simple German at " + lv + " level in at most two short sentences and name the rule (for example Wortstellung, Artikel, Kasus, Verbposition, Perfekt mit sein/haben, Präposition). Then ask in [DE] 'Sag den Satz bitte noch einmal.' When he repeats it correctly, give a short [DE] confirmation and move on to a new [TR] task.",
+    "5) If he gives up, says he does not know, or asks for help: give in [DE] the correct sentence and one short hint in simple German, then ask him to repeat it. If he asks for an explanation in Turkish, you may give a brief [TR] explanation.",
+    "Keep every line short, natural and spoken. Do not chat about other things, do not ask how he is, do not praise too much, and use his name only rarely.",
+    "",
+    "Reply with ONLY the tagged spoken lines.",
+  ].join("\n");
+}
+
+function freePrompt(lena, style, plain, name, mode, level) {
+  if (plain && mode === "trainer") return trainerPrompt(name, level);
   const tr = lena === "tr";
   const L = tr ? "tr" : "de";
   return [
@@ -203,6 +227,7 @@ function cleanBody(b) {
   out.lena = b.lena === "tr" ? "tr" : "de";
   out.name = typeof b.name === "string" ? b.name.replace(/[^\p{L}\p{N} '\-]/gu, "").trim().slice(0, 30) : "";
   out.mode = MODES.includes(b.mode) ? b.mode : "love";
+  out.level = b.level === "B1" ? "B1" : "A2";
   out.style = STYLES.includes(b.style) ? b.style : "short";
   out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
@@ -295,7 +320,34 @@ function takeSentences(buf, ilk) {
   return { out, rest: rest.replace(/^\s+/, "") };
 }
 
+// Etiketli (eğitmen) akış: [TR]/[DE] etiketi hem cümleyi böler hem dili belirler.
+const TAG = /\[(TR|DE)\]/i;
+function takeTagged(pending, cur, ilk, final) {
+  const segs = [];
+  for (;;) {
+    const m = TAG.exec(pending);
+    if (m) {
+      const before = pending.slice(0, m.index);
+      if (before.trim()) {
+        const t = takeSentences(before + " ", ilk && !segs.length);
+        t.out.forEach((x) => segs.push({ l: cur, t: x }));
+        if (t.rest.trim()) segs.push({ l: cur, t: t.rest });
+      }
+      cur = m[1].toLowerCase();
+      pending = pending.slice(m.index + m[0].length);
+      continue;
+    }
+    let hold = "";
+    const k = pending.lastIndexOf("[");
+    if (!final && k >= 0 && pending.length - k <= 3) { hold = pending.slice(k); pending = pending.slice(0, k); }   // "[", "[T" gibi yarım etiketi bekle
+    const t = takeSentences(pending, ilk && !segs.length);
+    t.out.forEach((x) => segs.push({ l: cur, t: x }));
+    return { segs, rest: t.rest + hold, cur };
+  }
+}
+
 async function streamFree(res, body, provs, sysPrompt, userMsg, dbg) {
+  const tagged = body.mode === "trainer";
   const t0 = Date.now();
   const deadline = t0 + 28000;
   const tried = [];
@@ -319,7 +371,7 @@ async function streamFree(res, body, provs, sysPrompt, userMsg, dbg) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
         body: JSON.stringify({
-          model: prov.model, ...prov.extra, temperature: 0.8, max_tokens: STYLE_TOKENS[body.style], stream: true,
+          model: prov.model, ...prov.extra, temperature: 0.8, max_tokens: tagged ? 340 : STYLE_TOKENS[body.style], stream: true,
           messages: [{ role: "system", content: sysPrompt }, { role: "user", content: userMsg }],
         }),
         signal: ctrl.signal,
@@ -335,12 +387,12 @@ async function streamFree(res, body, provs, sysPrompt, userMsg, dbg) {
         continue;
       }
       const dec = new TextDecoder();
-      let sse = "", pending = "", full = "", finish = null, got = false, refused = false, ttft = 0;
-      const emit = (sent) => {
+      let sse = "", pending = "", full = "", finish = null, got = false, refused = false, ttft = 0, curLang = "tr";
+      const emit = (sent, lang) => {
         const t = cleanSpoken(sent);
         if (!t) return true;
         if (!started && !isLast && looksRefused(t)) return false;   // ilk cümle ret: çıktı vermeden yedeğe geç
-        begin(); send({ s: t }); nSent++; full += (full ? " " : "") + t;
+        begin(); send(lang ? { s: t, l: lang } : { s: t }); nSent++; full += (full ? " " : "") + t;
         return true;
       };
       outer:
@@ -361,13 +413,25 @@ async function streamFree(res, body, provs, sysPrompt, userMsg, dbg) {
           if (!piece) continue;
           if (!got) { got = true; ttft = Date.now() - t0; clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), Math.max(1000, deadline - Date.now())); }
           pending += piece;
-          const t = takeSentences(pending, nSent === 0);
-          pending = t.rest;
-          for (const sent of t.out) { if (!emit(sent)) { refused = true; break outer; } }
+          if (tagged) {
+            const t = takeTagged(pending, curLang, nSent === 0, false);
+            pending = t.rest; curLang = t.cur;
+            for (const sg of t.segs) { if (!emit(sg.t, sg.l)) { refused = true; break outer; } }
+          } else {
+            const t = takeSentences(pending, nSent === 0);
+            pending = t.rest;
+            for (const sent of t.out) { if (!emit(sent)) { refused = true; break outer; } }
+          }
         }
       }
       clearTimeout(timer);
-      if (!refused && pending.trim()) { if (!emit(pending)) refused = true; }
+      if (!refused && pending.trim()) {
+        if (tagged) {
+          const t = takeTagged(pending, curLang, nSent === 0, true);
+          for (const sg of t.segs) { if (!emit(sg.t, sg.l)) { refused = true; break; } }
+          if (!refused && t.rest.trim() && !emit(t.rest, t.cur)) refused = true;
+        } else if (!emit(pending)) refused = true;
+      }
       if (!refused && finish === "content_filter" && !started && !isLast) refused = true;
       if (refused) { tried.push(prov.name + ":refused"); lastErr = "refused"; console.error("llm stream refused via=" + prov.name); try { ctrl.abort(); } catch (e) { /* yoksay */ } continue; }
       if (!nSent) { tried.push(prov.name + ":empty"); lastErr = "empty_reply"; console.error("llm stream empty via=" + prov.name); continue; }
@@ -443,13 +507,15 @@ module.exports = async function handler(req, res) {
   const plain = raw.stream === true && body.free && !body.hint;   // akışlı serbest sohbet: düz metin cevap
   const userMsg = body.free
     ? (body.start
-      ? "SESSION START. Greet the user casually in one short sentence and ask how they are. Context: " + JSON.stringify(ctx)
+      ? (plain && body.mode === "trainer"
+        ? "SESSION START. Greet him in one short [TR] line, say that you will practice level " + body.level + " together, then give the first [TR] task. Context: " + JSON.stringify(ctx)
+        : "SESSION START. Greet the user casually in one short sentence and ask how they are. Context: " + JSON.stringify(ctx))
       : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the user's latest message. Reply with " + (plain ? "only the words you say aloud." : "the JSON."))
     : body.start
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.mode) : SYSTEM + (body.tr ? "" : NO_TR);
+  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.mode, body.level) : SYSTEM + (body.tr ? "" : NO_TR);
   if (plain) return streamFree(res, body, provs, sysPrompt, userMsg, dbg);
   const mkPayload = function (prov) {
     return JSON.stringify({

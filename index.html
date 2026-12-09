@@ -414,7 +414,10 @@
             <option value="friend">🤝 Arkadaş</option>
             <option value="teacher">🎓 Öğretmen (nazik, hatanı düzeltir)</option>
             <option value="strict">😤 Sert (azarlar, hatanı hemen düzeltir)</option>
+            <option value="trainer">📝 Almanca eğitmen (Türkçe cümle sorar, Almancasını ister)</option>
           </select></div>
+        <div class="set"><span>Eğitmen seviyesi</span>
+          <select id="tuLevel" aria-label="Eğitmen seviyesi" class="fld"><option value="A2">A2 (kolay)</option><option value="B1">B1 (orta)</option></select></div>
         <div class="set"><span>Adın</span>
           <input type="text" id="tuName" value="Yasin" maxlength="30" autocomplete="off" aria-label="Lena sana ne diye hitap etsin" class="fld grow"></div>
         <div class="set"><span>Yazı yapay zekası</span>
@@ -851,10 +854,10 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuNameEl = $("tuName"), tuModeEl = $("tuMode"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuNameEl = $("tuName"), tuModeEl = $("tuMode"), tuLevelEl = $("tuLevel"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.name", tuNameEl], ["almanca.mode", tuModeEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.name", tuNameEl], ["almanca.mode", tuModeEl], ["almanca.level", tuLevelEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -1046,7 +1049,7 @@
       function handle(blk) {
         var m = /^data:\s*(.*)$/m.exec(blk); if (!m) return;
         var o; try { o = JSON.parse(m[1]); } catch (e) { return; }
-        if (o.s) onSentence(String(o.s)); else if (o.done) res.debug = o.debug || null; else if (o.err) res.err = o.err;
+        if (o.s) onSentence(String(o.s), o.l); else if (o.done) res.debug = o.debug || null; else if (o.err) res.err = o.err;
       }
       return new Promise(function (resolve, reject) {
         (function pump() {
@@ -1438,7 +1441,7 @@
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
-      debug: tuDebugEl.checked, adult: tuLlmEl.value === "venice", style: tuStyleEl.value, name: (tuNameEl.value || "").trim(), mode: tuModeEl.value, tr: false, free: true, lena: tuLenaEl.value
+      debug: tuDebugEl.checked, adult: tuLlmEl.value === "venice", style: tuStyleEl.value, name: (tuNameEl.value || "").trim(), mode: tuModeEl.value, level: tuLevelEl.value, tr: false, free: true, lena: tuLenaEl.value
     };
     function fail(e) {
       if (seq !== tuSeq) return;
@@ -1453,9 +1456,9 @@
     if (useStream) {
       // Cevap cümle cümle gelir: ilk cümle gelir gelmez seslendirmeye başlanır, gerisi arkadan eklenir.
       var lang = tuLenaEl.value === "tr" ? "tr" : "de", say = [], entry = null, sp = null;
-      tuPostStream(req, function (sent) {
+      tuPostStream(req, function (sent, l) {
         if (seq !== tuSeq) return;
-        var g = { lang: lang, text: str(sent, 320), speak: true };
+        var g = { lang: (l === "tr" || l === "de") ? l : lang, text: str(sent, 320), speak: true };
         if (!g.text) return;
         if (!say.length) {
           tuTim.reply = Date.now(); tuTim.stream = true;
@@ -1727,6 +1730,18 @@
     tuFinishDict(false);
     if (TTS) { ttsId++; stopDg(); try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
     tu = tuFresh(); tuSave(); tuRender(); tuTurn("", "start");
+  });
+  // Eğitmen moduna geçince (ya da çıkınca) yeni konuşma başlar; eğitmende mikrofon Almanca olur.
+  var tuPrevMode = tuModeEl.value;
+  tuModeEl.addEventListener("change", function () {
+    var now = tuModeEl.value, was = tuPrevMode;
+    tuPrevMode = now;
+    if ((now === "trainer") === (was === "trainer")) return;
+    if (now === "trainer" && tuLangEl.value !== "de-DE") { tuLangEl.value = "de-DE"; tuLangEl.dispatchEvent(new Event("change")); }
+    if (tuBusy) return;
+    tuFinishDict(false);
+    if (TTS) { ttsId++; stopDg(); try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); }
+    tu = tuFresh(); tuSave(); tuHistOn = false; tuRender(); tuTurn("", "start");
   });
   tuHandsEl.addEventListener("change", tuSave);
   tuAutoEl.addEventListener("change", tuSave);
