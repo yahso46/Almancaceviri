@@ -634,14 +634,23 @@
   }
 
   // Seslendirirken mikrofon kapanır; yoksa telefon kendi sesini duyup yazıya çevirir.
+  // Önce Deepgram/Google sesi (Sohbet'teki ses ayarlarıyla), olmazsa telefonun kendi sesi.
   function speak(text, lang) {
-    if (!TTS || !text) return;
+    if (!text) return;
     var id = ++ttsId;
-    try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg();
+    try { if (TTS) TTS.cancel(); } catch (e) { /* yoksay */ } stopDg();
     if (wantListen && !ttsPause) {
       ttsPause = true;
       try { rec.stop(); } catch (e) { /* yoksay */ }
     }
+    dgFetch(text, lang.indexOf("tr") === 0 ? "tr" : "de").then(function (url) {
+      if (id !== ttsId) { if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } } return; }
+      if (!url) { dbg("Deepgram sesi alınamadı, telefon sesine geçildi"); browserSpeak(text, lang, id); return; }
+      dgPlayNormal(url, function () { endSpeak(id); }, function () { if (id === ttsId) browserSpeak(text, lang, id); });
+    });
+  }
+  function browserSpeak(text, lang, id) {
+    if (!TTS) { endSpeak(id); return; }
     var u = new SpeechSynthesisUtterance(text);
     u.lang = lang; u.rate = 0.95;
     u.onend = function () { endSpeak(id); };
@@ -661,7 +670,7 @@
   function row(text, lang, cls, noBtn) {
     var d = document.createElement("div"); d.className = "row" + (cls ? " " + cls : "");
     var t = document.createElement("span"); t.className = "t"; t.textContent = text; d.appendChild(t);
-    if (TTS && !noBtn) {
+    if (!noBtn) {
       var b = document.createElement("button"); b.type = "button"; b.className = "spk";
       b.setAttribute("aria-label", (lang.indexOf("de") === 0 ? "Almanca" : "Türkçe") + " seslendir");
       b.innerHTML = SPK_ICON;
