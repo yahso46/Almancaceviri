@@ -336,6 +336,7 @@
               <option value="deepgram">Deepgram (Flux)</option>
               <option value="google">WaveNet</option>
               <option value="google-hd">Google Chirp 3 HD</option>
+              <option value="gemini">Google Gemini (duygulu)</option>
               <option value="xai">Grok (xAI)</option>
             </select></div>
           <div id="tuXRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><span>Grok ses</span>
@@ -345,8 +346,8 @@
             </select>
             <button type="button" class="sec" id="tuXTestDe">Dinle (Almanca)</button>
             <button type="button" class="sec" id="tuXTestTr">Dinle (Türkçe)</button></div>
-          <div id="tuHdRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><span>Chirp 3 HD ses</span>
-            <select id="tuVoiceHD" aria-label="Chirp 3 HD ses" class="fld">
+          <div id="tuHdRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><span>Google ses</span>
+            <select id="tuVoiceHD" aria-label="Google ses" class="fld">
               <option value="Aoede">Aoede (kadın)</option>
               <option value="Kore">Kore (kadın)</option>
               <option value="Leda">Leda (kadın)</option>
@@ -1067,7 +1068,7 @@
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
   function tuTtsView() {
-    var g = tuTtsEl.value === "google", hd = tuTtsEl.value === "google-hd", xa = tuTtsEl.value === "xai";
+    var g = tuTtsEl.value === "google", hd = tuTtsEl.value === "google-hd" || tuTtsEl.value === "gemini", xa = tuTtsEl.value === "xai";
     $("tuGRow").style.display = g ? "flex" : "none";
     $("tuHdRow").style.display = hd ? "flex" : "none";
     $("tuXRow").style.display = xa ? "flex" : "none";
@@ -1500,14 +1501,24 @@
       " · çalma başlangıcı: " + sec(tuTim.ttsReady, tuTim.play) + " · cevap→ses toplam: " + sec(tuTim.reply, tuTim.play) +
       (tuTim.full ? " · tüm cevap: " + sec(tuTim.sent, tuTim.full) : "") + (tuTim.silence ? " · susma→gönderme: " + sec(tuTim.silence, tuTim.sent) : "");
   }
+  // Gemini'ye "nasıl konuş" tarifi: seçili moda göre duygu ve ton
+  function tuGeminiPrompt() {
+    var m = tuModeEl.value;
+    if (m === "love") return "Speak softly, warmly and affectionately, like a loving girlfriend talking to her partner. Natural, intimate and emotional, with gentle sighs and smiles in the voice.";
+    if (m === "friend") return "Speak in a relaxed, cheerful, friendly way, like a close friend chatting. Natural and lively with real emotion.";
+    if (m === "strict") return "Speak firmly and sternly, like a strict but fair teacher, clear and a little impatient.";
+    return "Speak clearly and patiently, like a friendly language teacher, with natural intonation and a warm tone.";
+  }
   function dgFetch(text, lang, first, male) {
     var xai = tuTtsEl.value === "xai" && !(male && lang !== "tr");   // erkek Almanca sesi istenirse WaveNet (Grok ve Deepgram'da erkek ses seçmiyoruz)
-    var gg = !xai && (!!male && lang !== "tr" || tuTtsEl.value === "google" || tuTtsEl.value === "google-hd");
+    var gem = tuTtsEl.value === "gemini" && !male;
+    var gg = !xai && !gem && (!!male && lang !== "tr" || tuTtsEl.value === "google" || tuTtsEl.value === "google-hd" || tuTtsEl.value === "gemini");
     var hd = tuTtsEl.value === "google-hd" && !male;
     var body = JSON.stringify({
       text: text, lang: lang === "tr" ? "tr" : "de",
-      provider: xai ? "xai" : gg ? "google" : "deepgram",
-      voice: xai ? tuVoiceXAIEl.value : hd ? (lang === "tr" ? "tr-TR" : "de-DE") + "-Chirp3-HD-" + tuVoiceHDEl.value : gg ? (lang === "tr" ? (tuVoiceGEl.value === "m" ? "tr-TR-Wavenet-B" : "tr-TR-Wavenet-A") : ((male || tuVoiceGEl.value === "m") ? "de-DE-Wavenet-B" : "de-DE-Wavenet-F")) : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
+      provider: xai ? "xai" : gem ? "gemini" : gg ? "google" : "deepgram",
+      prompt: gem ? tuGeminiPrompt() : undefined,
+      voice: xai ? tuVoiceXAIEl.value : gem ? tuVoiceHDEl.value : hd ? (lang === "tr" ? "tr-TR" : "de-DE") + "-Chirp3-HD-" + tuVoiceHDEl.value : gg ? (lang === "tr" ? (tuVoiceGEl.value === "m" ? "tr-TR-Wavenet-B" : "tr-TR-Wavenet-A") : ((male || tuVoiceGEl.value === "m") ? "de-DE-Wavenet-B" : "de-DE-Wavenet-F")) : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
       expressivity: parseInt(tuExprEl.value, 10) || 0
     });
     // Ses önbelleği: aynı ses + aynı metin tekrar istenirse (Tekrar dinle) Deepgram'a yeni istek gitmez.

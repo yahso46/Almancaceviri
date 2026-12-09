@@ -49,6 +49,30 @@ async function googleSynth(key, voice, text, lang, enc) {
   return { buf: Buffer.from(j.audioContent, "base64"), mime: enc === "LINEAR16" ? "audio/wav" : "audio/mpeg" };
 }
 
+// Gemini TTS: Cloud Text-to-Speech API üzerinden, model gemini-2.5-flash-tts (de-DE ve tr-TR genel sürümde). Yalnızca kadın sesleri.
+const GEMINI_VOICES = ["Aoede", "Kore", "Leda", "Zephyr", "Despina", "Sulafat", "Achernar", "Callirrhoe", "Autonoe", "Erinome", "Gacrux", "Laomedeia", "Pulcherrima", "Vindemiatrix"];
+async function geminiSynth(key, voice, text, lang, prompt, enc) {
+  const r = await fetch(GOOGLE_URL + "?key=" + encodeURIComponent(key), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      input: prompt ? { text, prompt } : { text },
+      voice: { languageCode: lang === "tr" ? "tr-TR" : "de-DE", name: voice, modelName: "gemini-2.5-flash-tts" },
+      audioConfig: { audioEncoding: enc },
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) {
+    let snippet = "";
+    try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+    console.error("gemini tts http " + r.status + " " + voice + " " + snippet);
+    return { status: r.status };
+  }
+  const j = await r.json();
+  if (!j || !j.audioContent) return { status: 0 };
+  return { buf: Buffer.from(j.audioContent, "base64"), mime: enc === "LINEAR16" ? "audio/wav" : "audio/mpeg" };
+}
+
 // Aura-2 Almanca kadın sesleri (Flux'tan daha ucuz; "ses canlılığı" ayarı yalnızca Flux'ta çalışır).
 const AURA2_DE = ["viktoria", "elara", "aurelia", "lara", "kara"];
 
@@ -99,12 +123,30 @@ module.exports = async function handler(req, res) {
   const t0 = Date.now();
   const google = b.provider === "google";
   const xai = b.provider === "xai";
-  const key = google ? process.env.GOOGLE_TTS_API_KEY : xai ? process.env.XAI_API_KEY : process.env.DEEPGRAM_API_KEY;
+  const gemini = b.provider === "gemini";
+  const key = (google || gemini) ? process.env.GOOGLE_TTS_API_KEY : xai ? process.env.XAI_API_KEY : process.env.DEEPGRAM_API_KEY;
   if (!key) return res.status(503).json({ error: "no_key" });
   const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
   const lang = b.lang === "tr" ? "tr" : "de";
   const expr = Number.isInteger(b.expressivity) ? Math.max(-2, Math.min(2, b.expressivity)) : undefined;
+
+  if (gemini) {   // Gemini TTS (Google Cloud Text-to-Speech API, aynı anahtar): duygu "prompt" ile tarif edilir
+    try {
+      const voice = GEMINI_VOICES.includes(b.voice) ? b.voice : "Aoede";
+      const prompt = typeof b.prompt === "string" ? b.prompt.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+      let out = await geminiSynth(key, voice, text, lang, prompt, "MP3");
+      if (!out.buf && out.status === 400) out = await geminiSynth(key, voice, text, lang, prompt, "LINEAR16");   // MP3 olmazsa WAV
+      if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
+      console.log("tts ok gemini ms=" + (Date.now() - t0) + " chars=" + text.length);
+      res.setHeader("Content-Type", out.mime);
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).send(out.buf);
+    } catch (e) {
+      console.error("gemini tts error", e && e.message);
+      return res.status(502).json({ error: "tts_failed" });
+    }
+  }
 
   if (xai) {   // Grok TTS (xAI): kadın sesleri ara (sıcak) ve eve (enerjik), de ve tr desteklenir
     try {
