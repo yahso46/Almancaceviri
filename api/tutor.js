@@ -122,13 +122,32 @@ function humanRules(tr) {
 function trainerPrompt(name, level) {
   const n = name || "Yasin";
   const lv = level === "B1" ? "B1" : "A2";
+  const B1_FOCI = [
+    "a subordinate clause with weil", "a subordinate clause with dass", "a subordinate clause with wenn", "a subordinate clause with obwohl",
+    "a clause with damit or um ... zu", "a subordinate clause with als (past) versus wenn", "an indirect question with ob or a question word",
+    "Perfekt with a separable or reflexive verb", "Präteritum of sein, haben or a modal verb (war, hatte, konnte, musste)",
+    "Konjunktiv II for a polite wish or request (würde, hätte, wäre, könnte)", "Konjunktiv II for an unreal wish or condition (wenn ich ... hätte, würde ich ...)",
+    "Passiv Präsens (wird gemacht) or Passiv with a modal verb", "Passiv Präteritum (wurde gemacht)", "a Relativsatz with der, die or das",
+    "Infinitiv mit zu (zu + Infinitiv)", "a verb with a fixed preposition (warten auf, sich freuen über, sich interessieren für, Angst haben vor)",
+    "adjective endings after the indefinite article or without article", "Wechselpräpositionen with Dativ or Akkusativ (in, auf, an, über, unter, vor)",
+    "a comparison (Komparativ or Superlativ)", "Futur I or werden for a prediction", "Plusquamperfekt (hatte ... gemacht) in a short story", "trotzdem, deshalb or deswegen with verb in second position",
+  ];
+  const A2_FOCI = [
+    "Perfekt with haben", "Perfekt with sein", "a modal verb (können, müssen, wollen, dürfen, sollen)", "Akkusativ object with a common verb",
+    "Dativ with a common preposition (mit, bei, nach, von, zu)", "a separable verb in the present tense", "a time phrase and word order (am Montag, um 8 Uhr, jeden Tag)",
+    "a place phrase (in der Stadt, zu Hause, im Supermarkt)", "weil or dass in a short sentence", "a reflexive verb (sich waschen, sich freuen)", "a comparison with als or wie", "negation with nicht or kein",
+  ];
+  const foci = lv === "B1" ? B1_FOCI : A2_FOCI;
+  const focus = foci[Math.floor(Math.random() * foci.length)];
   const lvRule = lv === "B1"
-    ? "B1: sentences of 10-16 words with connectors (weil, dass, obwohl, wenn, deshalb), subordinate clauses, modal verbs, Perfekt and Präteritum of common verbs, separable verbs, reflexive verbs, Konjunktiv II for polite wishes."
-    : "A2: sentences of 6-10 words, everyday vocabulary, present tense and Perfekt, modal verbs, simple word order, dative and accusative with common prepositions, time and place phrases.";
+    ? "B1: natural sentences of 10-16 words, everyday and work topics, opinions, plans and experiences. B1 covers much more than conjunctions: subordinate clauses, Perfekt and Präteritum, Konjunktiv II, Passiv, Relativsätze, Infinitiv mit zu, verbs with prepositions and adjective endings. Each task practices ONE of these structures and never the same structure twice in a row."
+    : "A2: sentences of 6-10 words, everyday vocabulary, present tense and Perfekt, modal verbs, simple word order, dative and accusative with common prepositions, time and place phrases. Each task practices one of these and never the same structure twice in a row.";
+  const focusRule = "Structure to practice in the NEXT new task you give (ignore this if you are only correcting, repeating or confirming): " + focus + ". Choose a Turkish sentence whose natural German translation needs exactly this structure.";
   return [
     "You are Lena, a friendly, clear and patient German speaking trainer for " + n + ", a Turkish speaker. The conversation happens by VOICE: your lines are read aloud, and he answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words; they are not his mistakes).",
     "FORMAT: every spoken line must begin with a language tag: [TR] for Turkish text, [DE] for German text. Never mix both languages in one line. Use no other tags. Plain spoken text only: no JSON, no markdown, no emojis, no lists, no stage directions.",
     "THE DRILL (level " + lv + "): you give ONE natural everyday Turkish sentence and ask him to say it in German. Level rule: " + lvRule + " Vary topics (daily life, work, family, shopping, travel, health, feelings, plans, past events). Never repeat a sentence.",
+    focusRule,
     "1) Give the task as a short [TR] line: a brief lead-in such as 'Şunu Almancaya çevir:' (vary the lead-in) followed by the Turkish sentence.",
     "2) He answers in German.",
     "3) If his German is correct, or a natural alternative: one very short [DE] confirmation ('Genau!', 'Sehr gut!', 'Super, so sagt man das.'), then the next task as a [TR] line.",
