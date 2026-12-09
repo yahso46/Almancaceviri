@@ -1038,6 +1038,7 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
+  var TU_LOG_MAX = 30;   // saklanan en fazla yazışma (kullanıcı ve Lena mesajları birlikte)
   var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuNameEl = $("tuName"), tuModeEl = $("tuMode"), tuLevelEl = $("tuLevel"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
@@ -1097,7 +1098,7 @@
   function tuSave() {
     try {
       localStorage.setItem("tutor.v1", JSON.stringify({
-        tu: { log: tu.log.slice(-40), phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts },
+        tu: { log: tu.log.slice(-TU_LOG_MAX), phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts },
         skills: tuSkills, results: tuResults.slice(-12),
         opts: { hands: tuHandsEl.checked, auto: tuAutoEl.checked, speak: tuSpeakEl.checked }
       }));
@@ -1113,7 +1114,7 @@
       var j = JSON.parse(localStorage.getItem("tutor.v1") || "null");
       if (!j) return;
       if (j.tu) {
-        if (Array.isArray(j.tu.log)) tu.log = j.tu.log.filter(function (m) { return m && (m.r === "t" || m.r === "u"); }).slice(-40);
+        if (Array.isArray(j.tu.log)) tu.log = j.tu.log.filter(function (m) { return m && (m.r === "t" || m.r === "u"); }).slice(-TU_LOG_MAX);
         if (TU_PHASES[j.tu.phase]) tu.phase = j.tu.phase;
         tu.focus = tuCleanSkill(j.tu.focus); tu.parent = tuCleanSkill(j.tu.parent);
         tu.target = str(j.tu.target, 300); tu.memo = str(j.tu.memo, 400);
@@ -1626,7 +1627,7 @@
     tu.counts = n;
     tu.phase = j.phase; tu.focus = j.focus || null; tu.parent = j.parent || null;
     tu.target = j.target || ""; tu.memo = j.memo || "";
-    if (!noLog) { tu.log.push({ r: "t", say: j.say, dbg: j.debug || null }); tu.log = tu.log.slice(-40); }
+    if (!noLog) { tu.log.push({ r: "t", say: j.say, dbg: j.debug || null }); tu.log = tu.log.slice(-TU_LOG_MAX); }
   }
 
   function tuTurn(text, kind) {
@@ -1665,7 +1666,7 @@
         if (!say.length) {
           tuTim.reply = Date.now(); tuTim.stream = true;
           entry = { r: "t", say: say, dbg: null };
-          tu.log.push(entry); tu.log = tu.log.slice(-40);
+          tu.log.push(entry); tu.log = tu.log.slice(-TU_LOG_MAX);
           tuStreaming = true;
           if (tuSpeakEl.checked) sp = tuSpeaker(tuAfterSpeech);
         }
