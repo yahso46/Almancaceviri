@@ -214,6 +214,10 @@
         <option value="de-tr" selected>Almanca → Türkçe</option>
         <option value="tr-de">Türkçe → Almanca</option>
       </select>
+      <select id="lsStt" aria-label="Dinleme motoru">
+        <option value="browser">Tarayıcı dinlemesi</option>
+        <option value="deepgram">Deepgram dinlemesi</option>
+      </select>
     </div>
     <p id="err" role="alert"></p>
   </section>
@@ -469,7 +473,15 @@
   }
   function str(v, max) { return typeof v === "string" ? v.slice(0, max || 80) : ""; }
 
-  if (!SR) {
+  var DG_OK = !!(window.WebSocket && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  var lsSttEl = $("lsStt"), lsDgBroken = false;
+  try { var ls0 = localStorage.getItem("almanca.lsStt"); if (ls0 === "deepgram" || ls0 === "browser") lsSttEl.value = ls0; } catch (e) { /* yoksay */ }
+  lsSttEl.addEventListener("change", function () {
+    lsDgBroken = false;
+    try { localStorage.setItem("almanca.lsStt", lsSttEl.value); } catch (e) { /* yoksay */ }
+    if (wantListen) { wantListen = false; try { rec.stop(); } catch (e) { /* yoksay */ } setError("Motor değişti. Dinlemek için mikrofona tekrar dokun."); }
+  });
+  if (!SR && !DG_OK) {
     mic.disabled = true;
     setStatus("Desteklenmiyor", "Bu tarayıcı konuşma tanımayı desteklemiyor. Android'de Chrome kullan.");
     return;
@@ -721,9 +733,95 @@
     if (document.visibilityState === "visible" && wantListen) lockScreen();
   });
 
+  /* ---------- Deepgram canlı dinleme (tarayıcı tanımasıyla aynı arayüz) ---------- */
+  // SpeechRecognition gibi davranır: start/stop, onresult (resultIndex + results), onend, onerror.
+  // Mikrofon > kazanç > sınırlayıcı > MediaRecorder > Deepgram WebSocket. Bağlantı açık kaldıkça Deepgram dakika başı ücret yazar.
+  function DgRec() {
+    var self = this;
+    this.isDg = true; this.lang = "de-DE"; this.continuous = true; this.interimResults = true; this.maxAlternatives = 1;
+    var ws = null, mr = null, stream = null, ac = null, dead = true, results = [], cur = -1, spoke = false, queue = [], timer = null;
+    function mk(t, fin) { var a = [{ transcript: t }]; a.isFinal = fin; return a; }
+    function emit(i) { if (self.onresult) self.onresult({ resultIndex: i, results: results }); }
+    function cleanup() {
+      clearTimeout(timer);
+      try { if (ac) ac.close(); } catch (e) { /* yoksay */ } ac = null;
+      try { if (mr && mr.state !== "inactive") mr.stop(); } catch (e) { /* yoksay */ } mr = null;
+      try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = ws.onopen = null; ws.close(); } } catch (e) { /* yoksay */ } ws = null;
+      if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* yoksay */ } stream = null; }
+    }
+    function finish() { if (dead) return; dead = true; cleanup(); results = []; cur = -1; if (self.onend) self.onend(); }
+    function fail(e) {
+      if (dead) return;
+      var name = e && e.name;
+      if (self.onerror) {
+        if (name === "NotAllowedError" || name === "SecurityError") self.onerror({ error: "not-allowed" });
+        else if (name === "NotFoundError") self.onerror({ error: "audio-capture" });
+        else self.onerror({ error: "dg-failed", message: (e && e.message) || "hata" });
+      }
+      finish();
+    }
+    this.start = function () {
+      if (!dead) throw new Error("zaten çalışıyor");
+      dead = false; results = []; cur = -1; spoke = false; queue = [];
+      var lang = (this.lang || "de-DE").slice(0, 2) === "tr" ? "tr" : "de";
+      var strP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+        .then(function (st) { if (dead) { st.getTracks().forEach(function (t) { t.stop(); }); return null; } stream = st; if (self.onaudiostart) self.onaudiostart(); return st; });
+      Promise.all([tuGetToken(), strP]).then(function (a) {
+        if (dead || !a[1]) return;
+        var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
+        ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang +
+          "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
+        var recStream = stream;
+        try {
+          ac = new (window.AudioContext || window.webkitAudioContext)();
+          if (ac.state === "suspended") ac.resume();
+          var gn = ac.createGain();
+          gn.gain.value = (typeof tuGainEl !== "undefined" && tuGainEl && parseFloat(tuGainEl.value)) || 4;
+          var cp = ac.createDynamicsCompressor();
+          cp.threshold.value = -26; cp.knee.value = 18; cp.ratio.value = 10; cp.attack.value = 0.003; cp.release.value = 0.2;
+          var dest = ac.createMediaStreamDestination();
+          ac.createMediaStreamSource(stream).connect(gn); gn.connect(cp); cp.connect(dest);
+          recStream = dest.stream;
+        } catch (e) { ac = null; recStream = stream; }
+        mr = new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
+        mr.ondataavailable = function (ev) {
+          if (!ev.data || !ev.data.size || dead || !ws) return;
+          if (ws.readyState === 1) ws.send(ev.data); else if (ws.readyState === 0) queue.push(ev.data);
+        };
+        mr.start(250);
+        var opened = false;
+        ws.onopen = function () { opened = true; queue.forEach(function (b) { ws.send(b); }); queue = []; if (self.onstart) self.onstart(); };
+        ws.onmessage = function (ev) {
+          if (dead) return;
+          var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+          if (!m || m.type !== "Results" || !m.channel || !m.channel.alternatives || !m.channel.alternatives[0]) return;
+          var t = String(m.channel.alternatives[0].transcript || "").trim();
+          if (t && !spoke) { spoke = true; if (self.onspeechstart) self.onspeechstart(); }
+          if (m.is_final) {
+            if (cur < 0) { if (!t) return; results.push(mk(t, true)); emit(results.length - 1); }
+            else { results[cur] = mk(t, true); emit(cur); cur = -1; }
+          } else {
+            if (!t) return;
+            if (cur < 0) { results.push(mk(t, false)); cur = results.length - 1; } else results[cur] = mk(t, false);
+            emit(cur);
+          }
+        };
+        ws.onerror = function () { if (!opened) fail(new Error("bağlantı")); };
+        ws.onclose = function (ev) { if (dead) return; if (!opened) fail(new Error("bağlantı " + ((ev && ev.code) || ""))); else finish(); };
+      }).catch(fail);
+    };
+    this.stop = function () {
+      if (dead) return;
+      try { if (mr && mr.state !== "inactive") mr.stop(); } catch (e) { /* yoksay */ }
+      try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "CloseStream" })); } catch (e) { /* yoksay */ }
+      clearTimeout(timer); timer = setTimeout(finish, 700);
+    };
+  }
+
   /* ---------- Konuşma tanıma ---------- */
   function build() {
-    var r = new SR();
+    var useDg = lsSttEl.value === "deepgram" && DG_OK && !lsDgBroken || !SR;
+    var r = useDg ? new DgRec() : new SR();
     r.lang = dirEl.value === "tr-de" ? "tr-TR" : "de-DE";
     r.continuous = true;
     r.interimResults = true;
@@ -760,6 +858,11 @@
     r.onerror = function (ev) {
       dbg("hata: " + ev.error);
       if (ev.error === "no-speech" || ev.error === "aborted") return;
+      if (ev.error === "dg-failed") {
+        if (SR) { lsDgBroken = true; setError("Deepgram açılamadı (" + ev.message + "), tarayıcı dinlemesine geçildi."); }
+        else { wantListen = false; setError("Deepgram açılamadı (" + ev.message + ")."); }
+        return;
+      }
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
         wantListen = false;
         setError("Mikrofon izni verilmedi. Adres çubuğundaki izin ayarından mikrofona izin ver ve tekrar dene.");
@@ -781,6 +884,7 @@
       dbg("dinleme bitti" + (wantListen ? ", hemen yeniden başlıyor" : ""));
       if (!wantListen) { uiStopped(); return; }
       if (ttsPause) { setStatus("Seslendiriyor…", "Bitince dinleme devam eder."); return; }
+      if (r.isDg && lsDgBroken) { setTimeout(resumeListening, 50); return; }   // Deepgram açılmadı: tarayıcı motoruyla devam
       // Chrome oturumu sessizlikte ve yaklaşık dakikada bir kendiliğinden bitirir: hemen yeniden aç.
       // Oturum 1 sn'den kısa sürdüyse (art arda hata) biraz bekle.
       var gap = Date.now() - lastStart < 1000 ? 700 : 30;
