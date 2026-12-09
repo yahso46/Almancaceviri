@@ -73,6 +73,71 @@ async function geminiSynth(key, voice, text, lang, prompt, enc) {
   return { buf: Buffer.from(j.audioContent, "base64"), mime: enc === "LINEAR16" ? "audio/wav" : "audio/mpeg" };
 }
 
+// Gemini TTS, Gemini Developer API üzerinden (aistudio.google.com/apikey anahtarı, ücretsiz kota var): önce 3.8 (interactions), olmazsa 3.1 (generateContent).
+function wavFromPcm(pcm, rate) {
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVE", 8); h.write("fmt ", 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+function findAudio(o, depth) {   // yanıtın içinde base64 ses verisini ara (yanıt biçimi sürümden sürüme değişebiliyor)
+  if (!o || typeof o !== "object" || depth > 8) return null;
+  if (typeof o.data === "string" && o.data.length > 200 && (o.type === "audio" || /audio/.test(o.mime_type || o.mimeType || ""))) return { data: o.data, mime: o.mime_type || o.mimeType || "" };
+  if (o.inlineData && typeof o.inlineData.data === "string") return { data: o.inlineData.data, mime: o.inlineData.mimeType || "" };
+  const ks = Object.keys(o);
+  for (let i = 0; i < ks.length; i++) { const r = findAudio(o[ks[i]], depth + 1); if (r) return r; }
+  return null;
+}
+function audioToWav(a) {
+  const buf = Buffer.from(a.data, "base64");
+  if (buf.length > 12 && buf.slice(0, 4).toString() === "RIFF") return buf;   // zaten WAV
+  const m = /rate=(\d+)/.exec(a.mime || "");
+  return wavFromPcm(buf, m ? parseInt(m[1], 10) : 24000);
+}
+async function devSynth(key, voice, text, style) {
+  const base = "https://generativelanguage.googleapis.com/v1beta/";
+  const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
+  const hdr = { "Content-Type": "application/json", "x-goog-api-key": key };
+  let status = 0;
+  try {
+    const content = { type: "text", text };
+    if (style) content.annotations = [{ type: "speech_metadata", style }];
+    const r = await fetch(base + "interactions", {
+      method: "POST", headers: hdr,
+      body: JSON.stringify({ model, input: [{ type: "user_input", content: [content] }], response_format: { type: "audio" }, generation_config: { speech_config: [{ voice }] } }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (r.ok) {
+      const a = findAudio(await r.json(), 0);
+      if (a) return { buf: audioToWav(a), mime: "audio/wav" };
+      console.error("gemini dev: yanıtta ses yok");
+    } else {
+      status = r.status;
+      let sn = ""; try { sn = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+      console.error("gemini dev interactions http " + r.status + " " + model + " " + sn);
+    }
+  } catch (e) { console.error("gemini dev interactions error", e && e.message); }
+  // yedek: eski generateContent yolu, 3.1 önizleme modeli
+  try {
+    const say = style ? "Say " + style.replace(/[:\s]+$/, "") + ": " + text : text;
+    const r = await fetch(base + "models/gemini-3.1-flash-tts-preview:generateContent", {
+      method: "POST", headers: hdr,
+      body: JSON.stringify({ contents: [{ parts: [{ text: say }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (r.ok) {
+      const a = findAudio(await r.json(), 0);
+      if (a) return { buf: audioToWav(a), mime: "audio/wav" };
+    } else {
+      status = status || r.status;
+      let sn = ""; try { sn = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+      console.error("gemini dev generateContent http " + r.status + " " + sn);
+    }
+  } catch (e) { console.error("gemini dev generateContent error", e && e.message); }
+  return { status };
+}
+
 // Gemini TTS, Vertex (Agent Platform) üzerinden: generateContent, ham PCM döner, çalınabilsin diye WAV'a sarılır.
 async function vertexSynth(key, voice, text, prompt) {
   const say = prompt ? prompt.replace(/[:\s]+$/, "") + ": " + text : text;
@@ -168,7 +233,8 @@ module.exports = async function handler(req, res) {
       const voice = GEMINI_VOICES.includes(b.voice) ? b.voice : "Aoede";
       const prompt = typeof b.prompt === "string" ? b.prompt.replace(/\s+/g, " ").trim().slice(0, 400) : "";
       let out;
-      if (vtxKey) out = await vertexSynth(vtxKey, voice, text, prompt);
+      if (vtxKey && !vtxKey.startsWith("AQ.")) out = await devSynth(vtxKey, voice, text, prompt);   // AI Studio anahtarı (AIza...): Gemini Developer API
+      else if (vtxKey) out = await vertexSynth(vtxKey, voice, text, prompt);                          // Vertex "express" anahtarı (AQ....)
       else {
         out = await geminiSynth(key, voice, text, lang, prompt, "MP3");
         if (!out.buf && out.status === 400) out = await geminiSynth(key, voice, text, lang, prompt, "LINEAR16");   // MP3 olmazsa WAV

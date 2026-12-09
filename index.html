@@ -1504,10 +1504,10 @@
   // Gemini'ye "nasıl konuş" tarifi: seçili moda göre duygu ve ton
   function tuGeminiPrompt() {
     var m = tuModeEl.value;
-    if (m === "love") return "Say softly, warmly and affectionately, like a loving girlfriend, with a smile in your voice";
-    if (m === "friend") return "Say in a relaxed, cheerful, friendly way, like a close friend chatting";
-    if (m === "strict") return "Say firmly and sternly, like a strict but fair teacher";
-    return "Say clearly and patiently, like a friendly language teacher, in a warm tone";
+    if (m === "love") return "soft, warm and affectionate, like a loving girlfriend, with a smile in the voice";
+    if (m === "friend") return "relaxed, cheerful and friendly, like a close friend chatting";
+    if (m === "strict") return "firm and stern, like a strict but fair teacher";
+    return "clear, patient and warm, like a friendly language teacher";
   }
   function dgFetch(text, lang, first, male) {
     var xai = tuTtsEl.value === "xai" && !(male && lang !== "tr");   // erkek Almanca sesi istenirse WaveNet (Grok ve Deepgram'da erkek ses seçmiyoruz)
