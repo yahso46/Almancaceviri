@@ -164,6 +164,7 @@
   .histbar { display: flex; justify-content: flex-end; margin-top: 12px; }
   .histbar button { padding: 6px 14px; font-size: .85rem; color: var(--muted); }
   .histbar[hidden], #tutor.video .histbar { display: none; }
+  .tulog:empty { display: none; }
   .tulog { max-height: 44vh; padding: 4px 2px; margin-top: 14px; }
   .tmsg { border-radius: 20px; padding: 12px 14px; line-height: 1.5; }
   .tmsg.me { border-bottom-right-radius: 6px; font-size: 1.05rem; }
@@ -1055,10 +1056,10 @@
   tuHistBtn.addEventListener("click", function () { tuHistOn = !tuHistOn; tuRender(); });
   function tuRender() {
     tuLogEl.textContent = "";
-    // Varsayılan: yalnızca son mesaj görünür; "Geçmiş" düğmesi öncekileri açar.
-    var shown = (!tuHistOn && tu.log.length > 1) ? tu.log.slice(-1) : tu.log;
-    tuHistBtn.hidden = tu.log.length < 2;
-    tuHistBtn.textContent = tuHistOn ? "Geçmişi gizle" : "Geçmiş (" + (tu.log.length - 1) + ")";
+    // Varsayılan: hiç mesaj görünmez (avatar ve ses önde); "Detay" düğmesi konuşmanın tamamını açar.
+    var shown = tuHistOn ? tu.log : [];
+    tuHistBtn.hidden = tu.log.length < 1;
+    tuHistBtn.textContent = tuHistOn ? "Detayı gizle" : "Detay (" + tu.log.length + ")";
     tuHistBtn.setAttribute("aria-expanded", tuHistOn ? "true" : "false");
     shown.forEach(function (m) {
       var d = document.createElement("div");
