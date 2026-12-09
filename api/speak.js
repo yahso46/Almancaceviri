@@ -233,8 +233,8 @@ module.exports = async function handler(req, res) {
       const voice = GEMINI_VOICES.includes(b.voice) ? b.voice : "Aoede";
       const prompt = typeof b.prompt === "string" ? b.prompt.replace(/\s+/g, " ").trim().slice(0, 400) : "";
       let out;
-      if (vtxKey && !vtxKey.startsWith("AQ.")) out = await devSynth(vtxKey, voice, text, prompt);   // AI Studio anahtarı (AIza...): Gemini Developer API
-      else if (vtxKey) out = await vertexSynth(vtxKey, voice, text, prompt);                          // Vertex "express" anahtarı (AQ....)
+      if (vtxKey && process.env.GEMINI_VERTEX === "1") out = await vertexSynth(vtxKey, voice, text, prompt);   // yalnızca Vertex express anahtarı için (GEMINI_VERTEX=1)
+      else if (vtxKey) out = await devSynth(vtxKey, voice, text, prompt);                                       // AI Studio anahtarı (AIza... ya da yeni AQ....): Gemini Developer API
       else {
         out = await geminiSynth(key, voice, text, lang, prompt, "MP3");
         if (!out.buf && out.status === 400) out = await geminiSynth(key, voice, text, lang, prompt, "LINEAR16");   // MP3 olmazsa WAV
