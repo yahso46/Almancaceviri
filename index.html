@@ -401,6 +401,9 @@
             <option value="mid">Orta (2-3 cümle)</option>
             <option value="deep">Derin düşün (uzun, düşünceli, daha yavaş)</option>
           </select></div>
+        <label><input type="checkbox" id="tuLove" checked> Sevgili gibi yaklaş: adımla ve sevgi sözcükleriyle hitap etsin, duygusal olsun, iltifat etsin</label>
+        <div class="set"><span>Adın</span>
+          <input type="text" id="tuName" value="Yasin" maxlength="30" autocomplete="off" aria-label="Lena sana ne diye hitap etsin" class="fld grow"></div>
         <div class="set"><span>Yazı yapay zekası</span>
           <select id="tuLlm" aria-label="Yazı yapay zekası" class="fld">
             <option value="deepseek">DeepSeek (reddederse sansürsüze geçer)</option>
@@ -835,10 +838,10 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuNameEl = $("tuName"), tuLoveEl = $("tuLove"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.name", tuNameEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -858,6 +861,8 @@
     try { localStorage.setItem("almanca.lena", tuLenaEl.value); } catch (e) { /* yoksay */ }
     if (tuDictOn) { tuFinishDict(false); tuStartDict(); }   // dinlerken dil değişirse yeni dille yeniden başla
   });
+  try { var lv = localStorage.getItem("almanca.love"); if (lv !== null) tuLoveEl.checked = lv === "1"; } catch (e) { /* yoksay */ }
+  tuLoveEl.addEventListener("change", function () { try { localStorage.setItem("almanca.love", tuLoveEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } });
   try { if (!localStorage.getItem("almanca.llm") && localStorage.getItem("almanca.adult") === "1") localStorage.setItem("almanca.llm", "venice"); } catch (e) { /* yoksay */ }
   try { tuDebugEl.checked = localStorage.getItem("almanca.dbg") === "1"; } catch (e) { /* yoksay */ }
   tuDebugEl.addEventListener("change", function () { try { localStorage.setItem("almanca.dbg", tuDebugEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } tuRender(); if (typeof tuTimShow === "function") tuTimShow(); });
@@ -1421,7 +1426,7 @@
       start: kind === "start", hint: kind === "hint", learner: kind === "answer" ? text : "", ms: ms,
       phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts,
       difficulty: tuDifficulty(), profile: tuProfileForServer(), due: tuDueIds(), history: tuHistory(),
-      debug: tuDebugEl.checked, adult: tuLlmEl.value === "venice", style: tuStyleEl.value, tr: false, free: true, lena: tuLenaEl.value
+      debug: tuDebugEl.checked, adult: tuLlmEl.value === "venice", style: tuStyleEl.value, name: (tuNameEl.value || "").trim(), love: tuLoveEl.checked, tr: false, free: true, lena: tuLenaEl.value
     };
     function fail(e) {
       if (seq !== tuSeq) return;

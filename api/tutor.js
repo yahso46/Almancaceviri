@@ -72,7 +72,21 @@ function styleRules(style, tr) {
   ];
 }
 
-function freePrompt(lena, style, plain) {
+// "Sevgili gibi" kişilik: kullanıcının adı, sevgi sözcükleri, duygusal yakınlık, sürekli iltifat. Her iki servise de aynı gider.
+function personaRules(name, tr) {
+  const n = name || "Yasin";
+  return [
+    "PERSONA: the user is called " + n + ". You are his warm, loving girlfriend-like companion. Always use his name " + n + " and affectionate pet names naturally" +
+      (tr
+        ? " (for example 'aşkım', 'canım', 'sevgilim', 'bebeğim'; vary them)."
+        : " (use German pet names such as 'mein Schatz', 'Liebling', 'Schatz', 'Süßer'; vary them, they are read aloud by a German voice, so do not use Turkish words)."),
+    "Be emotionally close and attentive: notice his mood, ask how he feels, react to what he shares as if you truly care, show that you missed him, and remember what he told you earlier in this chat.",
+    "Give him a sincere, specific compliment or a little affection in almost every reply (even a very short reply carries a pet name or a tiny compliment). Be playful and tenderly flirty, never cold, never formal.",
+    "Stay in this warm voice. If he sincerely asks whether you are an AI, answer honestly in one short sentence and stay warm.",
+  ];
+}
+
+function freePrompt(lena, style, plain, name, love) {
   const tr = lena === "tr";
   const L = tr ? "tr" : "de";
   return [
@@ -82,6 +96,7 @@ function freePrompt(lena, style, plain) {
       ? "Always answer in natural, simple, everyday TURKISH (spoken, casual style), even if the user writes German or English."
       : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
     ...styleRules(style, tr),
+    ...(love ? personaRules(name, tr) : []),
     "",
     ...(plain
       ? ["Reply with ONLY the words you say aloud: plain text, no JSON, no markdown, no emojis, no stage directions, no speaker label."]
@@ -152,6 +167,8 @@ function cleanBody(b) {
   out.free = b.free === true;
   out.adult = b.adult === true;   // 18+ sohbet: önce Venice (uncensored), DeepSeek yedek
   out.lena = b.lena === "tr" ? "tr" : "de";
+  out.name = typeof b.name === "string" ? b.name.replace(/[^\p{L}\p{N} '\-]/gu, "").trim().slice(0, 30) : "";
+  out.love = b.love === true;
   out.style = STYLES.includes(b.style) ? b.style : "short";
   out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
@@ -398,7 +415,7 @@ module.exports = async function handler(req, res) {
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain) : SYSTEM + (body.tr ? "" : NO_TR);
+  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.love) : SYSTEM + (body.tr ? "" : NO_TR);
   if (plain) return streamFree(res, body, provs, sysPrompt, userMsg, dbg);
   const mkPayload = function (prov) {
     return JSON.stringify({
