@@ -156,6 +156,9 @@
   #tuAvWrap { margin: 0 !important; }
   #tuAvatar { width: 100%; height: 300px; border-radius: 18px; overflow: hidden; background: #120e19; touch-action: pan-y; }
   #tuStBox { width: 100%; max-width: 340px; margin: 0 auto; aspect-ratio: 1/1; border-radius: 18px; overflow: hidden; background: #120e19; }
+  #tuSimBox { width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 1/1; border-radius: 18px; overflow: hidden; background: #120e19; }
+  #tuSimVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #tutor.video #tuSimBox { max-width: min(100%, 58vh); }
   #tuAvStatus { font-size: .8rem; color: var(--muted); margin-top: 6px; }
   #tuAvStatus:empty { display: none; }
   .tulog { max-height: 44vh; padding: 4px 2px; margin-top: 14px; }
@@ -278,6 +281,7 @@
       <div id="tuAvWrap" hidden>
         <div id="tuAvatar"></div>
         <div id="tuStBox" hidden></div>
+        <div id="tuSimBox" hidden><video id="tuSimVideo" autoplay playsinline muted></video><audio id="tuSimAudio" autoplay></audio></div>
         <div id="tuAvStatus"></div>
       </div></div>
       <div id="tuLog" class="tulog" aria-live="polite"></div>
@@ -366,11 +370,16 @@
               <option value="stork-e">E · kıvırcık saç, sarı blazer</option><option value="stork-g">G · uzun düz saç, bordo blazer</option>
               <option value="stork-h">H · kısa gümüş saç, turkuaz blazer</option>
             </optgroup>
+            <optgroup label="Simli (canlı video, ücretli)">
+              <option value="simli">Simli yüzü</option>
+            </optgroup>
             <optgroup label="3D model">
               <option value="brunette">Kadın (3D)</option>
               <option value="vroid">Anime (3D)</option>
             </optgroup>
           </select></div>
+        <div class="set"><span>Simli yüz kimliği</span>
+          <input type="text" id="tuSimFace" placeholder="isteğe bağlı (Simli panelindeki yüz kimliği)" autocomplete="off" class="fld grow"></div>
         <div class="set"><span>Stork site anahtarı</span>
           <input type="text" id="tuStKey" placeholder="pk_stork_… (isteğe bağlı, üstteki bandı kaldırır)" autocomplete="off" class="fld grow"></div>
         <div class="set"><span>Konuşma tanıma</span>
@@ -821,10 +830,10 @@
   /* ---------- Eğitim: konuşma temelli kişisel öğretmen (/api/tutor) ---------- */
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl]].forEach(function (p) {
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
@@ -1100,13 +1109,73 @@
       setTimeout(function () { fin(ok); }, (buf.duration + 0.5) * 1000);   // ses ve dudak gecikmesi bitince sıradaki cümle
     }).catch(function () { fin(fail); });
   }
+  /* Simli: yüz sunucuda çizilir, video telefona akar. Sesi biz üretiriz (16 kHz PCM olarak Simli'ye göndeririz), ses ve görüntüyü Simli birlikte verir. */
+  var simC = null, simState = "idle", simP = null, simAC = null, simBlockUntil = 0;
+  function simChosen() { return !!(tuAvOnEl.checked && tuAvWhichEl.value === "simli" && Date.now() > simBlockUntil); }
+  function simStop() {
+    var c = simC; simC = null; simState = "idle"; simP = null;
+    if (c) { try { c.stop().catch(function () { /* yoksay */ }); } catch (e) { /* yoksay */ } }
+  }
+  function simStart() {
+    if (simState === "ready" && simC) return Promise.resolve();
+    if (simState === "starting" && simP) return simP;
+    simState = "starting"; tuAvStatus.textContent = "Simli bağlanıyor…";
+    var p = import("/avatar/lib/simli-client.js").then(function (m) {
+      return fetch("/api/simli-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ faceId: (tuSimFaceEl.value || "").trim() }) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.token) throw new Error(j.error ? j.error + (j.status ? " " + j.status : "") : "http_" + r.status); return j.token; }); })
+        .then(function (token) {
+          var c = new m.SimliClient(token, tuSimVideo, tuSimAudio, null, m.LogLevel.ERROR);
+          c.on("stop", function () { if (simC === c) { simC = null; simState = "idle"; simP = null; } });
+          c.on("error", function (d) { tuAvStatus.textContent = "Simli hatası: " + d; });
+          return c.start().then(function () { if (simP !== p) { try { c.stop(); } catch (e) { /* yoksay */ } return; } simC = c; simState = "ready"; tuAvStatus.textContent = ""; });
+        });
+    }).catch(function (e) {
+      if (simP === p) { simState = "idle"; simP = null; simC = null; }
+      simBlockUntil = Date.now() + 60000;   // bir dakika boyunca denemeyi bırak, ses normal çalsın
+      tuAvStatus.textContent = "Simli açılamadı (" + ((e && e.message) || e || "hata") + "). Ses normal çalacak.";
+      throw e;
+    });
+    simP = p;
+    return p;
+  }
+  // Ses dosyasını Simli'nin istediği biçime çevirir: 16 kHz, tek kanal, 16 bit PCM.
+  function simPcm(buf) {
+    var oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.max(1, Math.ceil(buf.duration * 16000)), 16000);
+    var src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start();
+    return oc.startRendering().then(function (r) {
+      var f = r.getChannelData(0), out = new Uint8Array(f.length * 2), dv = new DataView(out.buffer);
+      for (var i = 0; i < f.length; i++) { var v = Math.max(-1, Math.min(1, f[i])); dv.setInt16(i * 2, v < 0 ? v * 32768 : v * 32767, true); }
+      return out;
+    });
+  }
+  function simPlay(url, ok, fail) {
+    var settled = false;
+    function done(f, revoke) { if (settled) return; settled = true; if (revoke) { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } } f(); }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var decode = fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+      simAC = simAC || new AC();
+      try { if (simAC.state !== "running") simAC.resume(); } catch (e) { /* yoksay */ }
+      return simAC.decodeAudioData(ab);
+    });
+    Promise.all([decode, simStart()]).then(function (a) {
+      if (settled) return null;
+      return simPcm(a[0]).then(function (pcm) { return { pcm: pcm, dur: a[0].duration }; });
+    }).then(function (x) {
+      if (!x || settled || !simC) { if (!settled) done(fail, false); return; }
+      if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now(); tuTimShow(); }
+      for (var i = 0; i < x.pcm.length; i += 6000) simC.sendAudioData(x.pcm.subarray(i, i + 6000));
+      setTimeout(function () { done(ok, true); }, (x.dur + 0.5) * 1000);
+    }).catch(function () { done(fail, false); });   // olmazsa aynı ses normal çalınır
+  }
   function avLoad() {
     if (!tuAvOnEl.checked) return;
     var wv = tuAvWhichEl.value;
-    var isSt = /^stork-[a-h]$/.test(wv);
-    tuAvBox.hidden = isSt; tuStBox.hidden = !isSt;
+    var isSt = /^stork-[a-h]$/.test(wv), isSim = wv === "simli";
+    tuAvBox.hidden = isSt || isSim; tuStBox.hidden = !isSt; tuSimBox.hidden = !isSim;
     if (isSt) { stLoad(wv.slice(6)); return; }
     if (stLive) { try { stLive.destroy(); } catch (e) { /* yoksay */ } stLive = null; stFace = ""; tuStBox.innerHTML = ""; }   // Stork kapanır, pil harcamasın
+    if (isSim) { simBlockUntil = 0; simStart().catch(function () { /* durum yazısı gösterildi */ }); return; }
+    simStop();
     if (avLoading) return;
     var which = wv === "vroid" ? "vroid" : "brunette";
     if (avHead && avWhich === which) return;
@@ -1135,7 +1204,7 @@
     tuAvWrap.hidden = !tuAvOnEl.checked;
     try { localStorage.setItem("almanca.avOn", tuAvOnEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ }
     if (tuAvOnEl.checked) avLoad();
-    else { avStop(); if (stLive) { try { stLive.destroy(); } catch (e) { /* yoksay */ } stLive = null; stFace = ""; tuStBox.innerHTML = ""; } }
+    else { avStop(); simStop(); if (stLive) { try { stLive.destroy(); } catch (e) { /* yoksay */ } stLive = null; stFace = ""; tuStBox.innerHTML = ""; } }
   }
   tuAvOnEl.addEventListener("change", function () { if (!tuAvOnEl.checked) setVideo(false); avView(); });
   // Görüntülü mod: sohbet yazısı ve yazı kutusu gizlenir, avatar büyür; sadece mikrofon kalır (avatar açıksa).
@@ -1171,6 +1240,7 @@
   function avStop() {
     if (avHead) { try { avHead.stopSpeaking(); } catch (e) { /* yoksay */ } }
     if (stLive) { try { stLive.stop(); } catch (e) { /* yoksay */ } }
+    if (simC) { try { simC.ClearBuffer(); } catch (e) { /* yoksay */ } }
   }
 
   function stopDg() { avStop(); var a = dgAudio; if (a) { try { a.onended = null; a.onerror = null; a.onplaying = null; a.pause(); } catch (e) { /* yoksay */ } } }
@@ -1204,6 +1274,10 @@
   }
   function dgPlay(url, ok, fail, meta) {
     if (stReady()) { stPlay(url, ok, fail); return; }
+    if (simChosen()) { simPlay(url, ok, function () { dgPlayNormal(url, ok, fail, meta); }); return; }
+    dgPlayNormal(url, ok, fail, meta);
+  }
+  function dgPlayNormal(url, ok, fail, meta) {
     var settled = false, guard = null;
     function fin(f) { if (settled) return; settled = true; clearTimeout(guard); try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } f(); }
     try {
@@ -1654,7 +1728,7 @@
       $(tabs[k]).classList.toggle("on", k === name);
     });
     if (name !== "listen" && wantListen) { wantListen = false; try { rec.stop(); } catch (e) { /* yoksay */ } }
-    if (name !== "tutor") tuFinishDict(false);
+    if (name !== "tutor") { tuFinishDict(false); simStop(); }
     if (name !== "listen") { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } }
     if (name === "tutor") { tuRender(); if (!tu.log.length && !tuBusy) tuTurn("", "start"); }
     if (window.__app && window.__app.onTab) window.__app.onTab(name);

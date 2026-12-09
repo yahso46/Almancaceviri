@@ -33,3 +33,5 @@ Bunlar koda yazılmaz. Vercel > Project > Settings > Environment Variables böl�
 - `DEEPSEEK_API_KEY`: ana yapay zeka servisi (DeepSeek). Model `DEEPSEEK_MODEL` (varsayılan `deepseek-chat`). DeepSeek hata verirse, süre aşımına uğrarsa ya da cevabı reddederse aynı istek otomatik olarak aşağıdaki yedek servise gider. Anahtar silinirse yalnızca yedek servis kullanılır.
 - `TUTOR_API_KEY`: yedek yapay zeka servisinin anahtarı (Venice). `TUTOR_API_URL` (varsayılan https://api.venice.ai/api/v1/chat/completions) ve `TUTOR_MODEL` (varsayılan `deepseek-v4-1-flash-1017-uncensored`) ile değiştirilebilir.
 - Sohbet'te 3D avatar: `avatar/` klasörü (TalkingHead + three.js, modeller `avatar/CREDITS.md` dosyasındaki ticari olmayan lisanslarla). Gerçek ses ayrı çalar, avatar sadece ağız hareketi yapar.
+
+**Simli (isteğe bağlı canlı video avatar):** Vercel > Environment Variables'a `SIMLI_API_KEY` ekle (Sensitive). İsteğe bağlı `SIMLI_FACE_ID` varsayılan yüz kimliğidir; Sohbet ayarlarından da girilebilir. Anahtar yalnızca sunucuda durur, tarayıcıya `/api/simli-token` ile kısa ömürlü oturum anahtarı gider.

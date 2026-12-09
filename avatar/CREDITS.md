@@ -5,3 +5,4 @@
 - `avatars/vroid.glb`: VRoid Studio örnek avatarı, yalnızca ticari olmayan kullanım. TalkingHead deposundan alındı.
 
 Bu uygulama kişisel, ticari olmayan kullanım içindir. Ticari kullanıma açılırsa avatar dosyaları değiştirilmelidir.
+- `lib/simli-client.js`: Simli istemcisi (simli-client 3.2.0, MIT) ve livekit-client (Apache-2.0), esbuild ile tek dosyaya paketlendi.
