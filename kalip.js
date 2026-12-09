@@ -235,13 +235,12 @@
     var vo = voice || ((num || 0) % 2 ? "m" : "f");
     var base = vo === "m" ? AUDIO_BASE_M : AUDIO_BASE;
     var useClip = !!(base && num);
-    if (!S.opts.speak || (!TTS && !useClip)) { if (done) setTimeout(function () { if (id === sayId) done(); }, 250); return; }
+    if (!S.opts.speak || (!TTS && !useClip && !A.dgSay)) { if (done) setTimeout(function () { if (id === sayId) done(); }, 250); return; }
     stopClip(); A.ttsCancel();
     var fired = false, guard, text = ttsText(de);
     function go() { if (fired) return; fired = true; clearTimeout(guard); if (id === sayId && done) done(); }
-    function viaTts() {
+    function viaBrowser() {
       if (id !== sayId || fired) return;
-      stopClip();
       if (!TTS) { go(); return; }
       clearTimeout(guard);
       guard = setTimeout(go, Math.max(3000, text.length * 130 + 2500));   // bazı telefonlarda onend gelmez
@@ -255,6 +254,15 @@
         go();
       };
       try { TTS.speak(u); } catch (e) { go(); }
+    }
+    // Kayıtlı ses yoksa önce Deepgram/Google sesi, o da olmazsa telefonun sesi.
+    function viaTts() {
+      if (id !== sayId || fired) return;
+      stopClip();
+      if (!A.dgSay) { viaBrowser(); return; }
+      clearTimeout(guard);
+      guard = setTimeout(function () { if (!fired && id === sayId) viaBrowser(); }, 8000);   // 8 sn'de çalmadıysa telefon sesi
+      A.dgSay(text, vo, function () { go(); }, function () { clearTimeout(guard); viaBrowser(); }, function () { return id !== sayId || fired; });
     }
     if (!useClip) { viaTts(); return; }
     var au;

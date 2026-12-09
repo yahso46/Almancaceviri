@@ -1477,11 +1477,12 @@
       " · çalma başlangıcı: " + sec(tuTim.ttsReady, tuTim.play) + " · cevap→ses toplam: " + sec(tuTim.reply, tuTim.play) +
       (tuTim.full ? " · tüm cevap: " + sec(tuTim.sent, tuTim.full) : "") + (tuTim.silence ? " · susma→gönderme: " + sec(tuTim.silence, tuTim.sent) : "");
   }
-  function dgFetch(text, lang, first) {
+  function dgFetch(text, lang, first, male) {
+    var gg = !!male && lang !== "tr" || tuTtsEl.value === "google";   // erkek sesi istenirse Google WaveNet (Deepgram'da erkek ses yok)
     var body = JSON.stringify({
       text: text, lang: lang === "tr" ? "tr" : "de",
-      provider: tuTtsEl.value === "google" ? "google" : "deepgram",
-      voice: tuTtsEl.value === "google" ? (lang === "tr" ? (tuVoiceGEl.value === "m" ? "tr-TR-Wavenet-B" : "tr-TR-Wavenet-A") : (tuVoiceGEl.value === "m" ? "de-DE-Wavenet-B" : "de-DE-Wavenet-F")) : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
+      provider: gg ? "google" : "deepgram",
+      voice: gg ? (lang === "tr" ? (tuVoiceGEl.value === "m" ? "tr-TR-Wavenet-B" : "tr-TR-Wavenet-A") : ((male || tuVoiceGEl.value === "m") ? "de-DE-Wavenet-B" : "de-DE-Wavenet-F")) : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
       expressivity: parseInt(tuExprEl.value, 10) || 0
     });
     // Ses önbelleği: aynı ses + aynı metin tekrar istenirse (Tekrar dinle) Deepgram'a yeni istek gitmez.
@@ -1992,7 +1993,15 @@
   window.__app = {
     SR: SR, TTS: TTS, collapseRepeats: collapseRepeats, str: str, err: tabError, onTab: null,
     tab: function () { return curTab; },
-    ttsCancel: function () { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } }
+    ttsCancel: function () { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } },
+    // Kalıp sekmesi: kayıtlı sesi olmayan Almanca cümleleri Deepgram/Google sesiyle okur (vo: "m" erkek, "f" kadın)
+    dgSay: function (text, vo, ok, fail, cancelled) {
+      dgFetch(text, "de", false, vo === "m").then(function (url) {
+        if (cancelled()) { if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } } return; }
+        if (!url) { fail(); return; }
+        dgPlayNormal(url, ok, fail);
+      });
+    }
   };
 
   render();
