@@ -73,6 +73,37 @@ async function geminiSynth(key, voice, text, lang, prompt, enc) {
   return { buf: Buffer.from(j.audioContent, "base64"), mime: enc === "LINEAR16" ? "audio/wav" : "audio/mpeg" };
 }
 
+// Gemini TTS, Vertex (Agent Platform) üzerinden: generateContent, ham PCM döner, çalınabilsin diye WAV'a sarılır.
+async function vertexSynth(key, voice, text, prompt) {
+  const say = prompt ? prompt.replace(/[:\s]+$/, "") + ": " + text : text;
+  const r = await fetch("https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-tts:generateContent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: say }] }],
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!r.ok) {
+    let snippet = "";
+    try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+    console.error("gemini vertex http " + r.status + " " + voice + " " + snippet);
+    return { status: r.status };
+  }
+  const j = await r.json();
+  const part = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.find(function (x) { return x.inlineData && x.inlineData.data; });
+  if (!part) { console.error("gemini vertex: ses yok " + JSON.stringify(j).slice(0, 200)); return { status: 0 }; }
+  const pcm = Buffer.from(part.inlineData.data, "base64");
+  const m = /rate=(\d+)/.exec(part.inlineData.mimeType || "");
+  const rate = m ? parseInt(m[1], 10) : 24000;
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVE", 8); h.write("fmt ", 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  return { buf: Buffer.concat([h, pcm]), mime: "audio/wav" };
+}
+
 // Aura-2 Almanca kadın sesleri (Flux'tan daha ucuz; "ses canlılığı" ayarı yalnızca Flux'ta çalışır).
 const AURA2_DE = ["viktoria", "elara", "aurelia", "lara", "kara"];
 
@@ -124,7 +155,8 @@ module.exports = async function handler(req, res) {
   const google = b.provider === "google";
   const xai = b.provider === "xai";
   const gemini = b.provider === "gemini";
-  const key = (google || gemini) ? process.env.GOOGLE_TTS_API_KEY : xai ? process.env.XAI_API_KEY : process.env.DEEPGRAM_API_KEY;
+  const vtxKey = process.env.GEMINI_API_KEY;   // Vertex / Agent Platform anahtarı ("AQ." ile başlar); varsa Gemini sesi buradan gelir
+  const key = gemini && vtxKey ? vtxKey : (google || gemini) ? process.env.GOOGLE_TTS_API_KEY : xai ? process.env.XAI_API_KEY : process.env.DEEPGRAM_API_KEY;
   if (!key) return res.status(503).json({ error: "no_key" });
   const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
@@ -135,8 +167,12 @@ module.exports = async function handler(req, res) {
     try {
       const voice = GEMINI_VOICES.includes(b.voice) ? b.voice : "Aoede";
       const prompt = typeof b.prompt === "string" ? b.prompt.replace(/\s+/g, " ").trim().slice(0, 400) : "";
-      let out = await geminiSynth(key, voice, text, lang, prompt, "MP3");
-      if (!out.buf && out.status === 400) out = await geminiSynth(key, voice, text, lang, prompt, "LINEAR16");   // MP3 olmazsa WAV
+      let out;
+      if (vtxKey) out = await vertexSynth(vtxKey, voice, text, prompt);
+      else {
+        out = await geminiSynth(key, voice, text, lang, prompt, "MP3");
+        if (!out.buf && out.status === 400) out = await geminiSynth(key, voice, text, lang, prompt, "LINEAR16");   // MP3 olmazsa WAV
+      }
       if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
       console.log("tts ok gemini ms=" + (Date.now() - t0) + " chars=" + text.length);
       res.setHeader("Content-Type", out.mime);
