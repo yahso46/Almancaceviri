@@ -336,7 +336,15 @@
               <option value="deepgram">Deepgram (Flux)</option>
               <option value="google">WaveNet</option>
               <option value="google-hd">Google Chirp 3 HD</option>
+              <option value="xai">Grok (xAI)</option>
             </select></div>
+          <div id="tuXRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><span>Grok ses</span>
+            <select id="tuVoiceXAI" aria-label="Grok ses" class="fld">
+              <option value="ara">Ara (sıcak, kadın)</option>
+              <option value="eve">Eve (enerjik, kadın)</option>
+            </select>
+            <button type="button" class="sec" id="tuXTestDe">Dinle (Almanca)</button>
+            <button type="button" class="sec" id="tuXTestTr">Dinle (Türkçe)</button></div>
           <div id="tuHdRow" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><span>Chirp 3 HD ses</span>
             <select id="tuVoiceHD" aria-label="Chirp 3 HD ses" class="fld">
               <option value="Aoede">Aoede (kadın)</option>
@@ -1053,16 +1061,17 @@
   var TU_LOG_MAX = 30;   // saklanan en fazla yazışma (kullanıcı ve Lena mesajları birlikte)
   var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuNameEl = $("tuName"), tuModeEl = $("tuMode"), tuLevelEl = $("tuLevel"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
-      tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG"), tuVoiceHDEl = $("tuVoiceHD");
-  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.voiceHD", tuVoiceHDEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.name", tuNameEl], ["almanca.mode", tuModeEl], ["almanca.level", tuLevelEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
+      tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG"), tuVoiceHDEl = $("tuVoiceHD"), tuVoiceXAIEl = $("tuVoiceXAI");
+  [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.voiceHD", tuVoiceHDEl], ["almanca.voiceXAI", tuVoiceXAIEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.name", tuNameEl], ["almanca.mode", tuModeEl], ["almanca.level", tuLevelEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
     try { var v = localStorage.getItem(p[0]); if (v) { p[1].value = v; if (p[1].value !== v) p[1].selectedIndex = Math.max(0, p[1].selectedIndex); } } catch (e) { /* yoksay */ }
     p[1].addEventListener("change", function () { try { localStorage.setItem(p[0], p[1].value); } catch (e) { /* yoksay */ } });
   });
   function tuTtsView() {
-    var g = tuTtsEl.value === "google", hd = tuTtsEl.value === "google-hd";
+    var g = tuTtsEl.value === "google", hd = tuTtsEl.value === "google-hd", xa = tuTtsEl.value === "xai";
     $("tuGRow").style.display = g ? "flex" : "none";
     $("tuHdRow").style.display = hd ? "flex" : "none";
-    $("tuDgRows").style.display = (g || hd) ? "none" : "grid";
+    $("tuXRow").style.display = xa ? "flex" : "none";
+    $("tuDgRows").style.display = (g || hd || xa) ? "none" : "grid";
   }
   tuTtsEl.addEventListener("change", tuTtsView); tuTtsView();
   try { var ml = localStorage.getItem("almanca.mic"); if (ml === "tr-TR" || ml === "de-DE") tuLangEl.value = ml; } catch (e) { /* yoksay */ }
@@ -1492,12 +1501,13 @@
       (tuTim.full ? " · tüm cevap: " + sec(tuTim.sent, tuTim.full) : "") + (tuTim.silence ? " · susma→gönderme: " + sec(tuTim.silence, tuTim.sent) : "");
   }
   function dgFetch(text, lang, first, male) {
-    var gg = !!male && lang !== "tr" || tuTtsEl.value === "google" || tuTtsEl.value === "google-hd";   // erkek sesi istenirse Google WaveNet (Deepgram'da erkek ses yok)
+    var xai = tuTtsEl.value === "xai" && !(male && lang !== "tr");   // erkek Almanca sesi istenirse WaveNet (Grok ve Deepgram'da erkek ses seçmiyoruz)
+    var gg = !xai && (!!male && lang !== "tr" || tuTtsEl.value === "google" || tuTtsEl.value === "google-hd");
     var hd = tuTtsEl.value === "google-hd" && !male;
     var body = JSON.stringify({
       text: text, lang: lang === "tr" ? "tr" : "de",
-      provider: gg ? "google" : "deepgram",
-      voice: hd ? (lang === "tr" ? "tr-TR" : "de-DE") + "-Chirp3-HD-" + tuVoiceHDEl.value : gg ? (lang === "tr" ? (tuVoiceGEl.value === "m" ? "tr-TR-Wavenet-B" : "tr-TR-Wavenet-A") : ((male || tuVoiceGEl.value === "m") ? "de-DE-Wavenet-B" : "de-DE-Wavenet-F")) : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
+      provider: xai ? "xai" : gg ? "google" : "deepgram",
+      voice: xai ? tuVoiceXAIEl.value : hd ? (lang === "tr" ? "tr-TR" : "de-DE") + "-Chirp3-HD-" + tuVoiceHDEl.value : gg ? (lang === "tr" ? (tuVoiceGEl.value === "m" ? "tr-TR-Wavenet-B" : "tr-TR-Wavenet-A") : ((male || tuVoiceGEl.value === "m") ? "de-DE-Wavenet-B" : "de-DE-Wavenet-F")) : (lang === "tr" ? tuVoiceTrEl.value : tuVoiceDeEl.value),
       expressivity: parseInt(tuExprEl.value, 10) || 0
     });
     // Ses önbelleği: aynı ses + aynı metin tekrar istenirse (Tekrar dinle) Deepgram'a yeni istek gitmez.
@@ -1561,6 +1571,8 @@
   $("tuGTestTr").addEventListener("click", function () { tuPreview("tr"); });
   $("tuHdTestDe").addEventListener("click", function () { tuPreview("de"); });
   $("tuHdTestTr").addEventListener("click", function () { tuPreview("tr"); });
+  $("tuXTestDe").addEventListener("click", function () { tuPreview("de"); });
+  $("tuXTestTr").addEventListener("click", function () { tuPreview("tr"); });
 
   // Lena'nın cümlelerini sırayla okur. Cümleler sonradan da eklenebilir (akışlı cevap): push ile ekle, bitince end çağır; hepsi okununca done çalışır.
   // Başka bir seslendirme araya girerse zincir durur.

@@ -98,12 +98,40 @@ module.exports = async function handler(req, res) {
   b = b || {};
   const t0 = Date.now();
   const google = b.provider === "google";
-  const key = google ? process.env.GOOGLE_TTS_API_KEY : process.env.DEEPGRAM_API_KEY;
+  const xai = b.provider === "xai";
+  const key = google ? process.env.GOOGLE_TTS_API_KEY : xai ? process.env.XAI_API_KEY : process.env.DEEPGRAM_API_KEY;
   if (!key) return res.status(503).json({ error: "no_key" });
   const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
   const lang = b.lang === "tr" ? "tr" : "de";
   const expr = Number.isInteger(b.expressivity) ? Math.max(-2, Math.min(2, b.expressivity)) : undefined;
+
+  if (xai) {   // Grok TTS (xAI): kadın sesleri ara (sıcak) ve eve (enerjik), de ve tr desteklenir
+    try {
+      const voice = ["ara", "eve"].includes(b.voice) ? b.voice : "ara";
+      const r = await fetch("https://api.x.ai/v1/tts", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice_id: voice, language: lang }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!r.ok) {
+        let snippet = "";
+        try { snippet = (await r.text()).slice(0, 300); } catch (e) { /* yoksay */ }
+        console.error("xai tts http " + r.status + " " + snippet);
+        return res.status(502).json({ error: "tts_failed", status: r.status });
+      }
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!buf.length) return res.status(502).json({ error: "tts_failed", status: 0 });
+      console.log("tts ok xai ms=" + (Date.now() - t0) + " chars=" + text.length);
+      res.setHeader("Content-Type", r.headers.get("content-type") || "audio/mpeg");
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).send(buf);
+    } catch (e) {
+      console.error("xai tts error", e && e.message);
+      return res.status(502).json({ error: "tts_failed" });
+    }
+  }
 
   if (google) {
     try {
