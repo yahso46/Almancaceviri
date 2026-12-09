@@ -17,22 +17,24 @@ const VOICES = {
   tr: ["dilek", "ecem", "emre", "gizem", "mehmet", "serkan", "zeynep"],
 };
 
-// Google Cloud Text-to-Speech (WaveNet). Anahtar: GOOGLE_TTS_API_KEY (Cloud Text-to-Speech API açık olmalı).
+// Google Cloud Text-to-Speech (WaveNet ve Chirp 3 HD). Anahtar: GOOGLE_TTS_API_KEY (Cloud Text-to-Speech API açık olmalı).
 const GOOGLE_URL = "https://texttospeech.googleapis.com/v1/text:synthesize";
 const G_VOICES = {
   de: ["A", "B", "C", "D", "E", "F", "G", "H"].map(function (x) { return "de-DE-Wavenet-" + x; }),
   tr: ["A", "B", "C", "D", "E"].map(function (x) { return "tr-TR-Wavenet-" + x; }),
 };
+// Chirp 3 HD (Gemini tabanlı doğal sesler): yalnızca kadın sesleri, dil koduyla eşleşmeli.
+const HD_RE = /^(de-DE|tr-TR)-Chirp3-HD-(Aoede|Kore|Leda|Zephyr|Despina|Sulafat|Achernar|Callirrhoe|Autonoe|Erinome|Gacrux|Laomedeia|Pulcherrima|Vindemiatrix)$/;
 const G_DEFAULT = { de: "de-DE-Wavenet-F", tr: "tr-TR-Wavenet-A" };
 
-async function googleSynth(key, voice, text, lang) {
+async function googleSynth(key, voice, text, lang, enc) {
   const r = await fetch(GOOGLE_URL + "?key=" + encodeURIComponent(key), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       input: { text },
       voice: { languageCode: lang === "tr" ? "tr-TR" : "de-DE", name: voice },
-      audioConfig: { audioEncoding: "MP3" },
+      audioConfig: { audioEncoding: enc || "MP3" },
     }),
     signal: AbortSignal.timeout(12000),
   });
@@ -44,7 +46,7 @@ async function googleSynth(key, voice, text, lang) {
   }
   const j = await r.json();
   if (!j || !j.audioContent) return { status: 0 };
-  return { buf: Buffer.from(j.audioContent, "base64") };
+  return { buf: Buffer.from(j.audioContent, "base64"), mime: enc === "LINEAR16" ? "audio/wav" : "audio/mpeg" };
 }
 
 // Aura-2 Almanca kadın sesleri (Flux'tan daha ucuz; "ses canlılığı" ayarı yalnızca Flux'ta çalışır).
@@ -105,11 +107,14 @@ module.exports = async function handler(req, res) {
 
   if (google) {
     try {
-      const v = G_VOICES[lang].includes(b.voice) ? b.voice : G_DEFAULT[lang];
-      const out = await googleSynth(key, v, text, lang);
+      const hd = HD_RE.exec(typeof b.voice === "string" ? b.voice : "");
+      const hdOk = hd && hd[1] === (lang === "tr" ? "tr-TR" : "de-DE");
+      const v = hdOk ? b.voice : (G_VOICES[lang].includes(b.voice) ? b.voice : G_DEFAULT[lang]);
+      let out = await googleSynth(key, v, text, lang);
+      if (!out.buf && hdOk && out.status === 400) out = await googleSynth(key, v, text, lang, "LINEAR16");   // Chirp 3 HD MP3 vermezse WAV (her tarayıcı çalar)
       if (!out.buf) return res.status(502).json({ error: "tts_failed", status: out.status });
-      console.log("tts ok google ms=" + (Date.now() - t0) + " chars=" + text.length);
-      res.setHeader("Content-Type", "audio/mpeg");
+      console.log("tts ok google ms=" + (Date.now() - t0) + " chars=" + text.length + (hdOk ? " hd" : ""));
+      res.setHeader("Content-Type", out.mime || "audio/mpeg");
       res.setHeader("Cache-Control", "no-store");
       return res.status(200).send(out.buf);
     } catch (e) {
