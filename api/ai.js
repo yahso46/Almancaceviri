@@ -21,6 +21,7 @@ function systemText(voice) {
     "Cevabı net ve düzenli ver: gerektiğinde kısa başlıklar, madde işaretleri ve kod blokları kullan. Basit soruya kısa cevap ver, karmaşık soruya ayrıntılı cevap ver.",
     "Emin olmadığın şeyi uydurma: bildiğini söyle, belirsiz kısmı açıkça belirt. İnternete erişimin yok, güncel bilgi gerekiyorsa bunu söyle.",
     "Resim veya belge verilirse içindeki metni ve içeriği dikkatle oku, sorulan şeye ona göre cevap ver.",
+    "DİL ETİKETİ: Cevap sesli okunurken doğru dilin sesi seçilsin diye, Türkçe bir cevabın içindeki Almanca kelime, ifade, cümle veya örnek kısımları <de> ve </de> etiketleriyle sar. Örnek: Selamlaşırken <de>Guten Morgen</de> denir. Yalnızca Almanca kısmı sar, etiketi başka yerde kullanma. Cevabın tamamı Almancaysa etiket kullanma. İngilizce ya da başka dildeki kısımları etiketleme.",
     voice ? "SESLİ KONUŞMA MODU: Cevabın sesli okunacak. Kısa ve konuşma diliyle cevap ver (en çok 3-5 cümle), markdown, madde işareti, başlık, tablo veya kod bloğu kullanma, bağlantı yazma. Kullanıcı ayrıntı isterse o zaman uzat." : "",
     "Bugünün tarihi: " + d + ".",
   ].filter(Boolean).join("\n");

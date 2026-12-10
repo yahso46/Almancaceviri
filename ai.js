@@ -42,6 +42,8 @@
   }
 
   /* ---------- basit ve güvenli markdown ---------- */
+  // Model Almanca kısımları <de>…</de> ile işaretler; ekranda ve kopyalamada etiketler gösterilmez.
+  function stripTags(t) { return String(t).replace(/<\/?de>/gi, "").replace(/<\/?d?e?$/i, ""); }
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   function inline(t) {
     t = esc(t);
@@ -100,7 +102,7 @@
   }
   function fillAssistant(d, m) {
     var md0 = d.querySelector(".aimd");
-    md0.innerHTML = m.text ? md(m.text) : (m.err ? "" : '<span class="aiwait">Yazıyor…</span>');
+    md0.innerHTML = m.text ? md(stripTags(m.text)) : (m.err ? "" : '<span class="aiwait">Yazıyor…</span>');
     if (m.err) md0.innerHTML += '<p class="aierr">' + esc(m.err) + "</p>";
     var det = d.querySelector(".aithink");
     if (det) { det.hidden = !m.thought; if (m.thought) det.querySelector(".aithought").textContent = m.thought; }
@@ -365,6 +367,28 @@
     var de = (t.match(/[äöüßÄÖÜ]/g) || []).length + 2 * (t.match(/\b(und|der|die|das|nicht|ist|ein|eine|mit|für|auch)\b/gi) || []).length;
     return de > tr ? "de" : "tr";
   }
+  // Metni dil parçalarına ayırır: <de> etiketli kısımlar Almanca, kalanı cümle cümle tahmin edilir (varsayılan Türkçe).
+  function segments(raw) {
+    var out = [];
+    function add(lang, text) {
+      text = text.trim();
+      if (!text) return;
+      var last = out[out.length - 1];
+      if (last && last.lang === lang) last.text += " " + text; else out.push({ lang: lang, text: text });
+    }
+    function plain(t) {
+      t = t.replace(/<\/?de>/gi, "");
+      t.split(/(?<=[.!?…])\s+/).forEach(function (s) { var c = s.trim(); if (c) add(guessLang(c), c); });
+    }
+    var re = /<de>([\s\S]*?)<\/de>/gi, last = 0, m;
+    while ((m = re.exec(raw))) {
+      if (m.index > last) plain(raw.slice(last, m.index));
+      add("de", m[1]);
+      last = re.lastIndex;
+    }
+    if (last < raw.length) plain(raw.slice(last));
+    return out;
+  }
   function chunks(t) {
     var out = [], cur = "";
     t.split(/(?<=[.!?…])\s+/).forEach(function (s) {
@@ -372,7 +396,15 @@
       if ((cur + " " + s).length > 420) { out.push(cur); cur = s; } else cur = cur ? cur + " " + s : s;
     });
     if (cur) out.push(cur);
-    return out.filter(Boolean).slice(0, 8);   // en çok 8 parça (yaklaşık 3000 karakter)
+    return out.filter(Boolean).slice(0, 8);   // bir dil parçasından en çok 8 ses parçası
+  }
+  function speechParts(raw) {   // [{lang, text}] sırayla okunacak ses parçaları (toplam en çok 12)
+    var list = [];
+    segments(raw).forEach(function (sg) {
+      var c = stripForSpeech(sg.text);
+      if (c) chunks(c).forEach(function (x) { list.push({ lang: sg.lang, text: x }); });
+    });
+    return list.slice(0, 12);
   }
   function stopSpeak() {
     audioGen++;
@@ -387,14 +419,13 @@
   function speak(btn, text, onEnd, onFail) {
     if (btn && speakingEl === btn) { stopSpeak(); return; }
     stopSpeak();
-    var clean = stripForSpeech(text);
-    if (!clean) { if (onEnd) onEnd(); return; }
-    var lang = guessLang(clean), parts = chunks(clean), gen = ++audioGen;
+    var parts = speechParts(text), gen = ++audioGen;
+    if (!parts.length) { if (onEnd) onEnd(); return; }
     if (btn) { speakingEl = btn; btn.classList.add("on"); }
     unlockAudio();
-    var voice = lang === "tr" ? "tr-TR-Wavenet-A" : "de-DE-Wavenet-F";
-    var fetchPart = function (s) {
-      return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: s, lang: lang, provider: "google", voice: voice }) })
+    var fetchPart = function (p) {   // her parça kendi diline uygun WaveNet sesiyle okunur
+      var voiceName = p.lang === "tr" ? "tr-TR-Wavenet-A" : "de-DE-Wavenet-F";
+      return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: p.text, lang: p.lang, provider: "google", voice: voiceName }) })
         .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); });
     };
     var i = 0, next = fetchPart(parts[0]);
@@ -551,7 +582,7 @@
     if (b.dataset.act === "spk") speak(b, m.text);
     else if (b.dataset.act === "copy") {
       var done = function () { b.classList.add("on"); setTimeout(function () { b.classList.remove("on"); }, 900); };
-      try { navigator.clipboard.writeText(m.text).then(done, function () { setErr("Kopyalanamadı."); }); } catch (e) { setErr("Kopyalanamadı."); }
+      try { navigator.clipboard.writeText(stripTags(m.text)).then(done, function () { setErr("Kopyalanamadı."); }); } catch (e) { setErr("Kopyalanamadı."); }
     }
   });
 
