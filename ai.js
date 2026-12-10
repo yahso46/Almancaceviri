@@ -7,7 +7,7 @@
   if (!logEl) return;
   var inEl = $("aiIn"), sendEl = $("aiSend"), attEl = $("aiAttach"), fileEl = $("aiFile"), chipsEl = $("aiChips");
   var modelEl = $("aiModel"), thinkEl = $("aiThink"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
-  var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus");
+  var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt");
 
   var LS_LOG = "almanca.ai", LS_PREF = "almanca.aiPref";
   var LOG_MAX = 30;                  // saklanan en çok mesaj
@@ -27,6 +27,7 @@
       if (p.model === "deepseek" || p.model === "gemini") modelEl.value = p.model;
       thinkEl.checked = p.think === true;
       if (p.lang === "de" || p.lang === "tr" || p.lang === "auto") langEl.value = p.lang;
+      if (p.stt === "browser" || p.stt === "deepgram") sttEl.value = p.stt;
     } catch (e) { /* yoksay */ }
     try {
       var a = JSON.parse(localStorage.getItem(LS_LOG) || "[]");
@@ -35,7 +36,7 @@
       }).slice(-LOG_MAX);
     } catch (e) { msgs = []; }
   }
-  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ model: modelEl.value, think: thinkEl.checked, lang: langEl.value })); } catch (e) { /* yoksay */ } }
+  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ model: modelEl.value, think: thinkEl.checked, lang: langEl.value, stt: sttEl.value })); } catch (e) { /* yoksay */ } }
   function saveLog() {
     try {
       var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [] }; });
@@ -541,7 +542,9 @@
   function voiceLoop(keepErr) {
     if (!voice || busy) return;
     var lang = langEl.value;
-    setStatus(lang === "auto" ? "🎙 Dinliyorum… Türkçe ya da Almanca konuş" : "🎙 Dinliyorum… konuş");
+    var useBrowser = sttEl.value === "browser" || dgBroken;
+    setStatus(useBrowser ? (lang === "auto" ? "🎙 Dinliyorum (tarayıcı, Türkçe)… Almanca için 'Sadece Almanca' seç" : "🎙 Dinliyorum (tarayıcı)… konuş") :
+      lang === "auto" ? "🎙 Dinliyorum… Türkçe ya da Almanca konuş" : "🎙 Dinliyorum… konuş");
     if (!keepErr) setErr("");
     var h = {
       onText: function (t) { inEl.value = t; autosize(); },
@@ -568,7 +571,7 @@
         lis = srListen(lang, h);
       }
     };
-    lis = dgBroken ? srListen(lang, h) : dgListen(lang, h);
+    lis = useBrowser ? srListen(lang, h) : dgListen(lang, h);
   }
   function afterAnswer(am) {
     if (!voice) return;
@@ -592,6 +595,7 @@
     setStatus(msg || "");
   }
   voiceEl.addEventListener("click", function () { if (voice) voiceOff(""); else voiceOn(); });
+  sttEl.addEventListener("change", function () { savePref(); if (voice && lis) { try { lis.stop(); } catch (e) { /* yoksay */ } lis = null; voiceLoop(); } });
   langEl.addEventListener("change", function () { savePref(); if (voice && lis) { try { lis.stop(); } catch (e) { /* yoksay */ } lis = null; voiceLoop(); } });
 
   logEl.addEventListener("click", function (ev) {
