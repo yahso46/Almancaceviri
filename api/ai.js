@@ -21,7 +21,7 @@ const LENGTHS = {
   5: { t: "CEVAP UZUNLUĞU: ÇOK UZUN VE KAPSAMLI. Konuyu bütün yönleriyle, derinlemesine işle: arka plan, ayrıntılar, örnekler, istisnalar, karşılaştırmalar ve varsa pratik öneriler. Başlıklarla bölümlere ayır ve uzun, eksiksiz bir cevap yaz.", v: "10-14 cümle." },
 };
 
-function systemText(voice, len) {
+function systemText(voice, len, lang) {
   const d = new Date().toISOString().slice(0, 10);
   const L = LENGTHS[len] || LENGTHS[3];
   return [
@@ -32,6 +32,7 @@ function systemText(voice, len) {
     "Emin olmadığın şeyi uydurma: bildiğini söyle, belirsiz kısmı açıkça belirt. İnternete erişimin yok, güncel bilgi gerekiyorsa bunu söyle.",
     "Resim veya belge verilirse içindeki metni ve içeriği dikkatle oku, sorulan şeye ona göre cevap ver.",
     "DİL ETİKETİ: Cevap sesli okunurken doğru dilin sesi seçilsin diye, Türkçe bir cevabın içindeki Almanca kelime, ifade, cümle veya örnek kısımları <de> ve </de> etiketleriyle sar. Örnek: Selamlaşırken <de>Guten Morgen</de> denir. Yalnızca Almanca kısmı sar, etiketi başka yerde kullanma. Cevabın tamamı Almancaysa etiket kullanma. İngilizce ya da başka dildeki kısımları etiketleme.",
+    voice && lang === "de" ? "KONUŞMA DİLİ: Kullanıcı Almanca konuşmayı seçti. Cevabı baştan sona Almanca ver (kullanıcı açıkça Türkçe istemedikçe) ve <de> etiketi kullanma." : "",
     voice ? "SESLİ KONUŞMA MODU: Cevabın sesli okunacak. Konuşma diliyle cevap ver, markdown, madde işareti, başlık, tablo veya kod bloğu kullanma, bağlantı yazma. Cevap uzunluğu: " + L.v + " Kullanıcı ayrıntı isterse o zaman uzat." : "",
     "Bugünün tarihi: " + d + ".",
   ].filter(Boolean).join("\n");
@@ -51,6 +52,7 @@ function cleanBody(b) {
   if (!b || typeof b !== "object" || !Array.isArray(b.messages)) return null;
   const think = b.think === true;
   const voice = b.voice === true;
+  const lang = b.lang === "de" ? "de" : "auto";
   const len = [1, 2, 3, 4, 5].includes(b.len) ? b.len : 3;
   let attBytes = 0;
   const msgs = [];
@@ -72,7 +74,7 @@ function cleanBody(b) {
     msgs.push({ role: m.role, text, atts });
   }
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return null;
-  return { think, voice, len, msgs };
+  return { think, voice, lang, len, msgs };
 }
 
 // Satır satır SSE okuyucu: her "data:" satırı için cb(jsonString) çağırır.
@@ -96,7 +98,7 @@ async function errText(r) { try { return (await r.text()).slice(0, 300); } catch
 
 // ---- DeepSeek ----
 function deepseekMessages(c) {
-  const msgs = [{ role: "system", content: systemText(c.voice, c.len) }];
+  const msgs = [{ role: "system", content: systemText(c.voice, c.len, c.lang) }];
   for (const m of c.msgs) {
     if (m.role === "model") { msgs.push({ role: "assistant", content: m.text || " " }); continue; }
     if (!m.atts.length) { msgs.push({ role: "user", content: m.text || " " }); continue; }

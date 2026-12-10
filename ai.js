@@ -257,7 +257,7 @@
       if (m.role === "model" && (!m.text || m.err && !m.text)) continue;   // boş/hatalı cevapları geçmişe katma
       rev.push({ role: m.role, text: text, atts: atts });
     }
-    return { think: thinkEl.checked, voice: voice, len: +lenEl.value || 3, messages: rev.reverse() };
+    return { think: thinkEl.checked, voice: voice, lang: langEl.value, len: +lenEl.value || 3, messages: rev.reverse() };
   }
   var ERR = {
     quota: "DeepSeek hız sınırına takıldı. Biraz sonra tekrar dene.",
@@ -363,14 +363,17 @@
     return String(t).replace(/```[\s\S]*?```/g, " ").replace(/`([^`]*)`/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/https?:\/\/\S+/g, " ").replace(/[*_#>~|]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\s+/g, " ").trim();
   }
-  function guessLang(t) {
-    var tr = (t.match(/[ğüşöçıİĞÜŞÖÇ]/g) || []).length + 2 * (t.match(/\b(ve|bir|bu|için|ile|ama|çok|daha|olarak|gibi)\b/gi) || []).length;
-    var de = (t.match(/[äöüßÄÖÜ]/g) || []).length + 2 * (t.match(/\b(und|der|die|das|nicht|ist|ein|eine|mit|für|auch)\b/gi) || []).length;
-    return de > tr ? "de" : "tr";
+  // Cümlenin dilini tahmin eder; belirsizse (eşitlikte) def döner.
+  function guessLang(t, def) {
+    var tr = (t.match(/[ğüşöçıİĞÜŞÖÇ]/g) || []).length + 2 * (t.match(/\b(ve|bir|bu|için|ile|ama|çok|daha|olarak|gibi|de|da|mi|mı|ne|var|yok|ben|sen|evet|hayır)\b/gi) || []).length;
+    var de = (t.match(/[äöüßÄÖÜ]/g) || []).length + 2 * (t.match(/\b(und|der|die|das|nicht|ist|ein|eine|mit|für|auch|ich|du|wir|sie|es|wie|was|zu|den|dem|von|auf|im|hat|haben|wird|oder|aber|wenn|sind|bin|ja|nein|sehr|gut|heute|kann)\b/gi) || []).length;
+    return de > tr ? "de" : tr > de ? "tr" : def;
   }
+  // Belirsiz cümlelerde varsayılan dil: dil menüsünde Almanca seçiliyse Almanca; otomatikte konuşma modunda son algılanan dil; yoksa Türkçe.
+  function defLang() { return langEl.value === "de" ? "de" : langEl.value === "auto" && voice ? lastLang : "tr"; }
   // Metni dil parçalarına ayırır: <de> etiketli kısımlar Almanca, kalanı cümle cümle tahmin edilir (varsayılan Türkçe).
   function segments(raw) {
-    var out = [];
+    var out = [], def = defLang();
     function add(lang, text) {
       text = text.trim();
       if (!text) return;
@@ -379,7 +382,7 @@
     }
     function plain(t) {
       t = t.replace(/<\/?de>/gi, "");
-      t.split(/(?<=[.!?…])\s+/).forEach(function (s) { var c = s.trim(); if (c) add(guessLang(c), c); });
+      t.split(/(?<=[.!?…])\s+/).forEach(function (s) { var c = s.trim(); if (c) add(guessLang(c, def), c); });
     }
     var re = /<de>([\s\S]*?)<\/de>/gi, last = 0, m;
     while ((m = re.exec(raw))) {
