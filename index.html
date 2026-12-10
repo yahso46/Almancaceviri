@@ -96,7 +96,7 @@
   #aiSend { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   #aiSend.stop { background: var(--danger); border-color: var(--danger); color: #fff; }
   #aiVoice.on { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
-  #aiLang { max-width: 14em; }
+  #aiLang, #aiLen { max-width: 14em; }
   #aiErr:empty, #aiStatus:empty, #aiHint:empty { display: none; }
   #aiStatus { margin: 8px 0 0; color: var(--accent); font-size: .95rem; min-height: 1.2em; }
   @media (prefers-reduced-motion: reduce) { #aiVoice.on { animation: none; } }
@@ -336,6 +336,13 @@
       <h2>Yapay zeka</h2>
       <div class="aibar">
         <label><input type="checkbox" id="aiThink"> Derin düşün</label>
+        <select id="aiLen" class="fld" aria-label="Cevap uzunluğu">
+          <option value="1">Cevap: çok kısa</option>
+          <option value="2">Cevap: kısa</option>
+          <option value="3" selected>Cevap: orta</option>
+          <option value="4">Cevap: uzun</option>
+          <option value="5">Cevap: daha uzun</option>
+        </select>
         <select id="aiLang" class="fld" aria-label="Konuşma dili">
           <option value="auto">Otomatik (Türkçe + Almanca)</option>
           <option value="tr">Sadece Türkçe</option>

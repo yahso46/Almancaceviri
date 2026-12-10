@@ -7,7 +7,7 @@
   if (!logEl) return;
   var inEl = $("aiIn"), sendEl = $("aiSend"), attEl = $("aiAttach"), fileEl = $("aiFile"), chipsEl = $("aiChips");
   var thinkEl = $("aiThink"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
-  var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt");
+  var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt"), lenEl = $("aiLen");
 
   var LS_LOG = "almanca.ai", LS_PREF = "almanca.aiPref";
   var LOG_MAX = 30;                  // saklanan en çok mesaj
@@ -26,6 +26,7 @@
       var p = JSON.parse(localStorage.getItem(LS_PREF) || "{}");
       thinkEl.checked = p.think === true;
       if (p.lang === "de" || p.lang === "tr" || p.lang === "auto") langEl.value = p.lang;
+      if (/^[1-5]$/.test(String(p.len))) lenEl.value = String(p.len);
       if (p.stt === "browser" || p.stt === "deepgram") sttEl.value = p.stt;
     } catch (e) { /* yoksay */ }
     try {
@@ -35,7 +36,7 @@
       }).slice(-LOG_MAX);
     } catch (e) { msgs = []; }
   }
-  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, lang: langEl.value, stt: sttEl.value })); } catch (e) { /* yoksay */ } }
+  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, lang: langEl.value, stt: sttEl.value, len: lenEl.value })); } catch (e) { /* yoksay */ } }
   function saveLog() {
     try {
       var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [] }; });
@@ -255,7 +256,7 @@
       if (m.role === "model" && (!m.text || m.err && !m.text)) continue;   // boş/hatalı cevapları geçmişe katma
       rev.push({ role: m.role, text: text, atts: atts });
     }
-    return { think: thinkEl.checked, voice: voice, messages: rev.reverse() };
+    return { think: thinkEl.checked, voice: voice, len: +lenEl.value || 3, messages: rev.reverse() };
   }
   var ERR = {
     quota: "DeepSeek hız sınırına takıldı. Biraz sonra tekrar dene.",
@@ -349,6 +350,7 @@
   function autosize() { inEl.style.height = "auto"; inEl.style.height = Math.min(inEl.scrollHeight, 180) + "px"; }
   inEl.addEventListener("input", autosize);
   thinkEl.addEventListener("change", savePref);
+  lenEl.addEventListener("change", savePref);
   newEl.addEventListener("click", function () {
     if (busy && ctrl) ctrl.abort();
     if (voice) voiceOff(""); stopSpeak(); msgs = []; pending = []; renderChips(); updateHint(); setErr(""); saveLog(); render();

@@ -12,16 +12,27 @@ const MAX_ATT_B64 = 4300000;      // ekler toplamı (base64), Vercel gövde sın
 const DEEPSEEK_MODEL = () => process.env.DEEPSEEK_CHAT_MODEL || "deepseek-flash";
 const IMG_MIME = /^image\/(png|jpe?g|webp|gif)$/;
 
-function systemText(voice) {
+// Cevap uzunluğu (1 çok kısa … 5 daha uzun). Orta (3) eski davranıştır.
+const LENGTHS = {
+  1: { t: "CEVAP UZUNLUĞU: ÇOK KISA. Yalnızca sonucu söyle: tek cümle ya da birkaç kelime. Giriş, açıklama, örnek ve ek bilgi ekleme.", v: "En çok 1 cümle." },
+  2: { t: "CEVAP UZUNLUĞU: KISA. En çok 2-3 cümle. Gereksiz ayrıntıya girme, madde işareti ve başlık kullanma.", v: "En çok 2 cümle." },
+  3: { t: "CEVAP UZUNLUĞU: ORTA. Basit soruya kısa, karmaşık soruya ayrıntılı cevap ver. Gerektiğinde kısa başlık ve madde işareti kullan.", v: "En çok 3-5 cümle." },
+  4: { t: "CEVAP UZUNLUĞU: UZUN. Konuyu ayrıntılı anlat: nedenleri, örnekleri ve önemli noktaları ekle. Düzenli başlıklar ve maddeler kullan. Birkaç paragraf yaz.", v: "6-8 cümle." },
+  5: { t: "CEVAP UZUNLUĞU: ÇOK UZUN VE KAPSAMLI. Konuyu bütün yönleriyle, derinlemesine işle: arka plan, ayrıntılar, örnekler, istisnalar, karşılaştırmalar ve varsa pratik öneriler. Başlıklarla bölümlere ayır ve uzun, eksiksiz bir cevap yaz.", v: "10-14 cümle." },
+};
+
+function systemText(voice, len) {
   const d = new Date().toISOString().slice(0, 10);
+  const L = LENGTHS[len] || LENGTHS[3];
   return [
     "Sen yardımsever, dürüst ve bilgili bir yapay zeka asistanısın. Kullanıcı Yasin, Almanya'da yaşayan bir Türk.",
     "Kullanıcının yazdığı dilde cevap ver (çoğunlukla Türkçe, bazen Almanca). Konu serbest: bilgi, yazı, kod, hesap, çeviri, belge ve resim yorumlama.",
-    "Cevabı net ve düzenli ver: gerektiğinde kısa başlıklar, madde işaretleri ve kod blokları kullan. Basit soruya kısa cevap ver, karmaşık soruya ayrıntılı cevap ver.",
+    "Cevabı net ve düzenli ver: gerektiğinde kısa başlıklar, madde işaretleri ve kod blokları kullan.",
+    voice ? "" : L.t,
     "Emin olmadığın şeyi uydurma: bildiğini söyle, belirsiz kısmı açıkça belirt. İnternete erişimin yok, güncel bilgi gerekiyorsa bunu söyle.",
     "Resim veya belge verilirse içindeki metni ve içeriği dikkatle oku, sorulan şeye ona göre cevap ver.",
     "DİL ETİKETİ: Cevap sesli okunurken doğru dilin sesi seçilsin diye, Türkçe bir cevabın içindeki Almanca kelime, ifade, cümle veya örnek kısımları <de> ve </de> etiketleriyle sar. Örnek: Selamlaşırken <de>Guten Morgen</de> denir. Yalnızca Almanca kısmı sar, etiketi başka yerde kullanma. Cevabın tamamı Almancaysa etiket kullanma. İngilizce ya da başka dildeki kısımları etiketleme.",
-    voice ? "SESLİ KONUŞMA MODU: Cevabın sesli okunacak. Kısa ve konuşma diliyle cevap ver (en çok 3-5 cümle), markdown, madde işareti, başlık, tablo veya kod bloğu kullanma, bağlantı yazma. Kullanıcı ayrıntı isterse o zaman uzat." : "",
+    voice ? "SESLİ KONUŞMA MODU: Cevabın sesli okunacak. Konuşma diliyle cevap ver, markdown, madde işareti, başlık, tablo veya kod bloğu kullanma, bağlantı yazma. Cevap uzunluğu: " + L.v + " Kullanıcı ayrıntı isterse o zaman uzat." : "",
     "Bugünün tarihi: " + d + ".",
   ].filter(Boolean).join("\n");
 }
@@ -40,6 +51,7 @@ function cleanBody(b) {
   if (!b || typeof b !== "object" || !Array.isArray(b.messages)) return null;
   const think = b.think === true;
   const voice = b.voice === true;
+  const len = [1, 2, 3, 4, 5].includes(b.len) ? b.len : 3;
   let attBytes = 0;
   const msgs = [];
   for (const m of b.messages.slice(-MAX_MSGS)) {
@@ -60,7 +72,7 @@ function cleanBody(b) {
     msgs.push({ role: m.role, text, atts });
   }
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return null;
-  return { think, voice, msgs };
+  return { think, voice, len, msgs };
 }
 
 // Satır satır SSE okuyucu: her "data:" satırı için cb(jsonString) çağırır.
@@ -84,7 +96,7 @@ async function errText(r) { try { return (await r.text()).slice(0, 300); } catch
 
 // ---- DeepSeek ----
 function deepseekMessages(c) {
-  const msgs = [{ role: "system", content: systemText(c.voice) }];
+  const msgs = [{ role: "system", content: systemText(c.voice, c.len) }];
   for (const m of c.msgs) {
     if (m.role === "model") { msgs.push({ role: "assistant", content: m.text || " " }); continue; }
     if (!m.atts.length) { msgs.push({ role: "user", content: m.text || " " }); continue; }
