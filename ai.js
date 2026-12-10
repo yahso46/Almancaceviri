@@ -6,7 +6,7 @@
   var logEl = $("aiLog");
   if (!logEl) return;
   var inEl = $("aiIn"), sendEl = $("aiSend"), attEl = $("aiAttach"), fileEl = $("aiFile"), chipsEl = $("aiChips");
-  var modelEl = $("aiModel"), thinkEl = $("aiThink"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
+  var thinkEl = $("aiThink"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
   var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt");
 
   var LS_LOG = "almanca.ai", LS_PREF = "almanca.aiPref";
@@ -24,7 +24,6 @@
   function load() {
     try {
       var p = JSON.parse(localStorage.getItem(LS_PREF) || "{}");
-      if (p.model === "deepseek" || p.model === "gemini") modelEl.value = p.model;
       thinkEl.checked = p.think === true;
       if (p.lang === "de" || p.lang === "tr" || p.lang === "auto") langEl.value = p.lang;
       if (p.stt === "browser" || p.stt === "deepgram") sttEl.value = p.stt;
@@ -36,7 +35,7 @@
       }).slice(-LOG_MAX);
     } catch (e) { msgs = []; }
   }
-  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ model: modelEl.value, think: thinkEl.checked, lang: langEl.value, stt: sttEl.value })); } catch (e) { /* yoksay */ } }
+  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, lang: langEl.value, stt: sttEl.value })); } catch (e) { /* yoksay */ } }
   function saveLog() {
     try {
       var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [] }; });
@@ -140,7 +139,7 @@
 
   function updateHint() {
     var hasPdf = pending.some(function (p) { return p.kind === "pdf"; });
-    hintEl.textContent = hasPdf && modelEl.value === "deepseek" ? "DeepSeek PDF'nin yazısını okur (taranmış PDF için Gemini seç)." : "";
+    hintEl.textContent = hasPdf ? "PDF'nin yazısı okunur. Taranmış PDF'de yazı çıkmaz, sayfayı resim olarak ekle." : "";
   }
 
   /* ---------- ekler ---------- */
@@ -226,24 +225,20 @@
     if (items.length) { ev.preventDefault(); addFiles(items); }
   });
 
-  // Seçili modele göre ekleri hazırlar: { atts, prefix } ya da hata atar.
-  function prepareAtts(model) {
+  // Ekleri hazırlar: resimler olduğu gibi, PDF ve metin dosyaları yazıya çevrilip mesajın başına eklenir. { atts, prefix } ya da hata atar.
+  function prepareAtts() {
     var atts = [], prefix = [], chain = Promise.resolve();
     pending.forEach(function (p) {
       chain = chain.then(function () {
         if (p.kind === "image") { atts.push({ name: p.name, mime: p.mime, data: p.data }); return; }
         if (p.kind === "text") { prefix.push("[Dosya: " + p.name + "]\n" + p.text); return; }
-        // PDF
-        if (model === "gemini") {
-          if (p.file.size > 2900000) throw new Error("PDF Gemini için en çok yaklaşık 2,9 MB olabilir: " + p.name + ". Küçült ya da DeepSeek'i seç (yazısını okur).");
-          return readB64(p.file).then(function (b64) { atts.push({ name: p.name, mime: "application/pdf", data: b64 }); });
-        }
+        // PDF: yazısı çıkarılır
         return pdfText(p.file).then(function (t) {
-          if (t.replace(/--- Sayfa \d+ ---/g, "").trim().length < 20) throw new Error("PDF'de okunabilir yazı yok (taranmış olabilir): " + p.name + ". Gemini'yi seç.");
+          if (t.replace(/--- Sayfa \d+ ---/g, "").trim().length < 20) throw new Error("PDF'de okunabilir yazı yok (taranmış olabilir): " + p.name + ". Sayfayı resim olarak ekle.");
           prefix.push("[PDF: " + p.name + "]\n" + t.slice(0, TEXT_FILE_MAX) + (t.length > TEXT_FILE_MAX ? "\n[…PDF uzun olduğu için kesildi]" : ""));
         }).catch(function (e) {
           if (e && /PDF/.test(String(e.message))) throw e;
-          throw new Error("PDF okunamadı: " + p.name + ". Gemini'yi seç.");
+          throw new Error("PDF okunamadı: " + p.name + ". Sayfayı resim olarak ekle.");
         });
       });
     });
@@ -251,7 +246,7 @@
   }
 
   /* ---------- gönderme ---------- */
-  function payload(model) {
+  function payload() {
     var budget = ATT_BUDGET, rev = [];
     for (var i = msgs.length - 1; i >= 0; i--) {   // en yeni mesajlardan başla, bütçe bitince eski ekleri bırak
       var m = msgs[i], atts = [], dropped = false;
@@ -260,15 +255,16 @@
       if (m.role === "model" && (!m.text || m.err && !m.text)) continue;   // boş/hatalı cevapları geçmişe katma
       rev.push({ role: m.role, text: text, atts: atts });
     }
-    return { model: model, think: thinkEl.checked, voice: voice, messages: rev.reverse() };
+    return { think: thinkEl.checked, voice: voice, messages: rev.reverse() };
   }
   var ERR = {
-    quota: "Kota doldu (ücretsiz limit). Biraz sonra dene ya da diğer modeli seç.",
-    no_key: "Bu model için sunucuda anahtar tanımlı değil.",
+    quota: "DeepSeek hız sınırına takıldı. Biraz sonra tekrar dene.",
+    balance: "DeepSeek bakiyesi bitmiş görünüyor. Hesabına bakiye yükle.",
+    no_key: "Sunucuda DeepSeek anahtarı tanımlı değil.",
     too_big: "Ekler çok büyük. Daha küçük ya da daha az dosya ekle.",
     timeout_or_network: "Cevap zamanında gelmedi. Tekrar dene.",
     pdf_not_supported: "Bu model PDF'yi doğrudan okuyamıyor.",
-    upstream_failed: "Servis hata verdi. Tekrar dene ya da diğer modeli seç."
+    upstream_failed: "DeepSeek hata verdi. Tekrar dene."
   };
 
   function start() {
@@ -276,9 +272,8 @@
     var typed = inEl.value.trim();
     if (!typed && !pending.length) return;
     setErr(""); stopSpeak();
-    var model = modelEl.value;
     sendEl.disabled = true;
-    prepareAtts(model).then(function (r) {
+    prepareAtts().then(function (r) {
       var shown = typed, names = pending.map(function (p) { return p.name; });
       var full = (r.prefix.length ? r.prefix.join("\n\n") + "\n\n" : "") + (typed || (r.atts.length || r.prefix.length ? "Bu ekleri incele ve özetle." : ""));
       msgs.push({ role: "user", text: full, shown: shown, atts: r.atts, names: names });
@@ -287,7 +282,7 @@
       inEl.value = ""; autosize(); pending = []; renderChips(); updateHint();
       busy = true; setBusyUi(true);
       render();
-      stream(payload(model), am);   // payload boş model mesajını zaten atlar
+      stream(payload(), am);   // payload boş model mesajını zaten atlar
     }).catch(function (e) {
       sendEl.disabled = false;
       setErr((e && e.message) || "Ekler hazırlanamadı.");
@@ -353,7 +348,6 @@
   inEl.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); start(); } });
   function autosize() { inEl.style.height = "auto"; inEl.style.height = Math.min(inEl.scrollHeight, 180) + "px"; }
   inEl.addEventListener("input", autosize);
-  modelEl.addEventListener("change", function () { savePref(); updateHint(); });
   thinkEl.addEventListener("change", savePref);
   newEl.addEventListener("click", function () {
     if (busy && ctrl) ctrl.abort();

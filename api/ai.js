@@ -1,5 +1,5 @@
 // Vercel serverless function: "Yapay zeka" modu. Genel amaçlı sohbet, düşünme açılıp kapanabilir, resim ve PDF alabilir.
-// Gemini (GEMINI_API_KEY) ve DeepSeek (DEEPSEEK_API_KEY) arasında seçilir. Cevap akışlı gelir (SSE):
+// Yalnızca DeepSeek (DEEPSEEK_API_KEY) kullanılır. Cevap akışlı gelir (SSE):
 //   data: {"t":"thought","d":"..."}  düşünme özeti (varsa)
 //   data: {"t":"text","d":"..."}     cevap parçası
 //   data: {"t":"done"}               bitti
@@ -9,7 +9,6 @@
 const MAX_MSGS = 24;
 const MAX_TEXT = 30000;           // tek mesajdaki en çok karakter
 const MAX_ATT_B64 = 4300000;      // ekler toplamı (base64), Vercel gövde sınırı 4,5 MB
-const GEMINI_MODELS = () => [process.env.GEMINI_CHAT_MODEL || "gemini-3.8-flash", "gemini-3.6-flash"];
 const DEEPSEEK_MODEL = () => process.env.DEEPSEEK_CHAT_MODEL || "deepseek-flash";
 const IMG_MIME = /^image\/(png|jpe?g|webp|gif)$/;
 
@@ -39,7 +38,6 @@ function send(res, o) { try { res.write("data: " + JSON.stringify(o) + "\n\n"); 
 // Gövdeyi temizler ve sınırlar. Dönen değer null ise istek geçersizdir.
 function cleanBody(b) {
   if (!b || typeof b !== "object" || !Array.isArray(b.messages)) return null;
-  const model = b.model === "deepseek" ? "deepseek" : "gemini";
   const think = b.think === true;
   const voice = b.voice === true;
   let attBytes = 0;
@@ -62,7 +60,7 @@ function cleanBody(b) {
     msgs.push({ role: m.role, text, atts });
   }
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return null;
-  return { model, think, voice, msgs };
+  return { think, voice, msgs };
 }
 
 // Satır satır SSE okuyucu: her "data:" satırı için cb(jsonString) çağırır.
@@ -83,69 +81,6 @@ async function readSse(r, cb) {
 }
 
 async function errText(r) { try { return (await r.text()).slice(0, 300); } catch (e) { return ""; } }
-
-// ---- Gemini ----
-function geminiBody(c, thinkMode) {
-  const body = {
-    systemInstruction: { parts: [{ text: systemText(c.voice) }] },
-    contents: c.msgs.map(function (m) {
-      const parts = [];
-      for (const a of m.atts) parts.push({ inlineData: { mimeType: a.mime, data: a.data } });
-      parts.push({ text: m.text || (m.atts.length ? "Bu eki incele." : " ") });
-      return { role: m.role, parts };
-    }),
-    generationConfig: { maxOutputTokens: 8192 },
-  };
-  if (thinkMode === "on") body.generationConfig.thinkingConfig = { includeThoughts: true, thinkingLevel: "high" };
-  else if (thinkMode === "off") body.generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
-  return body;
-}
-
-// Başarılıysa akışı başlatıp bitirir ve true döner. Başlamadan hata olursa {status, text} döner.
-async function runGemini(c, res, key) {
-  const models = GEMINI_MODELS();
-  let last = { status: 0, text: "" };
-  for (let mi = 0; mi < models.length; mi++) {
-    // Önce istenen düşünme ayarıyla dene; model bu ayarı kabul etmezse (400) ayarsız tekrar dene.
-    for (const tm of [c.think ? "on" : "off", "none"]) {
-      let r;
-      try {
-        r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + models[mi] + ":streamGenerateContent?alt=sse", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify(geminiBody(c, tm)),
-          signal: AbortSignal.timeout(55000),
-        });
-      } catch (e) { last = { status: 0, text: "timeout_or_network" }; continue; }
-      if (r.ok) {
-        sseHead(res);
-        let any = false;
-        try {
-          await readSse(r, function (d) {
-            let j; try { j = JSON.parse(d); } catch (e) { return; }
-            const cand = j.candidates && j.candidates[0];
-            const parts = cand && cand.content && cand.content.parts;
-            if (parts) for (const p of parts) {
-              if (typeof p.text === "string" && p.text) { any = true; send(res, { t: p.thought ? "thought" : "text", d: p.text }); }
-            }
-            if (!parts && j.promptFeedback && j.promptFeedback.blockReason) send(res, { t: "error", d: "blocked:" + j.promptFeedback.blockReason });
-            else if (cand && cand.finishReason && cand.finishReason !== "STOP" && cand.finishReason !== "MAX_TOKENS" && !any) send(res, { t: "error", d: "finish:" + cand.finishReason });
-          });
-        } catch (e) { send(res, { t: "error", d: "stream_failed" }); }
-        send(res, { t: "done" });
-        res.end();
-        return true;
-      }
-      const tx = await errText(r);
-      console.error("ai gemini http " + r.status + " " + models[mi] + " think=" + tm + " " + tx);
-      last = { status: r.status, text: tx };
-      if (r.status === 400 && tm !== "none") continue;   // düşünme ayarı kabul edilmedi: ayarsız dene
-      break;
-    }
-    if (last.status !== 404 && last.status !== 400) break;   // model bulunamadı ise sıradaki modeli dene
-  }
-  return last;
-}
 
 // ---- DeepSeek ----
 function deepseekMessages(c) {
@@ -218,15 +153,15 @@ module.exports = async function handler(req, res) {
   if (!c) return res.status(400).json({ error: "bad_request" });
   if (c.error) return res.status(413).json({ error: c.error });
 
-  const key = c.model === "deepseek" ? process.env.DEEPSEEK_API_KEY : process.env.GEMINI_API_KEY;
-  if (!key) { console.error("ai no_key model=" + c.model); return res.status(503).json({ error: "no_key", model: c.model }); }
-  if (c.model === "deepseek" && c.msgs.some(function (m) { return m.atts.some(function (a) { return a.mime === "application/pdf"; }); })) {
-    return res.status(400).json({ error: "pdf_not_supported" });
+  const key = process.env.DEEPSEEK_API_KEY;
+  if (!key) { console.error("ai no_key"); return res.status(503).json({ error: "no_key" }); }
+  if (c.msgs.some(function (m) { return m.atts.some(function (a) { return a.mime === "application/pdf"; }); })) {
+    return res.status(400).json({ error: "pdf_not_supported" });   // PDF tarayıcıda yazıya çevrilir, doğrudan gönderilmez
   }
 
   const t0 = Date.now();
-  const out = c.model === "deepseek" ? await runDeepseek(c, res, key) : await runGemini(c, res, key);
-  if (out === true) { console.log("ai ok " + c.model + " think=" + c.think + " ms=" + (Date.now() - t0)); return; }
-  const st = out.status === 429 ? 429 : out.status === 0 ? 504 : 502;
-  return res.status(st).json({ error: out.status === 429 ? "quota" : out.status === 0 ? "timeout_or_network" : "upstream_failed", status: out.status, detail: String(out.text || "").slice(0, 200) });
+  const out = await runDeepseek(c, res, key);
+  if (out === true) { console.log("ai ok deepseek think=" + c.think + " ms=" + (Date.now() - t0)); return; }
+  const code = out.status === 429 ? "quota" : out.status === 402 ? "balance" : out.status === 0 ? "timeout_or_network" : "upstream_failed";
+  return res.status(out.status === 429 ? 429 : out.status === 0 ? 504 : 502).json({ error: code, status: out.status, detail: String(out.text || "").slice(0, 200) });
 };
