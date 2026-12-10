@@ -17,6 +17,8 @@
   var pending = [];                  // sıradaki mesajın ekleri
   var busy = false, ctrl = null, audio = null, audioGen = 0, speakingEl = null;
   var voice = false, lis = null, dgBroken = false;   // konuşma modu
+  var autoLevel = 0, lastLang = "tr";                 // otomatik dil: 0 = multi + ipucu, 1 = multi, 2 = sadece Türkçe (yedek)
+  var LANG_NAME = { tr: "Türkçe", de: "Almanca", en: "İngilizce" };
 
   /* ---------- kayıt ---------- */
   function load() {
@@ -24,7 +26,7 @@
       var p = JSON.parse(localStorage.getItem(LS_PREF) || "{}");
       if (p.model === "deepseek" || p.model === "gemini") modelEl.value = p.model;
       thinkEl.checked = p.think === true;
-      if (p.lang === "de" || p.lang === "tr") langEl.value = p.lang;
+      if (p.lang === "de" || p.lang === "tr" || p.lang === "auto") langEl.value = p.lang;
     } catch (e) { /* yoksay */ }
     try {
       var a = JSON.parse(localStorage.getItem(LS_LOG) || "[]");
@@ -452,6 +454,7 @@
   function dgListen(lang, h) {
     var S = window.__app && window.__app.stt;
     var dead = false, ws = null, rec = null, stream = null, nodes = [], finals = "", interim = "", shown = "", silT = null, idleT = null, opened = false, queue = [];
+    var counts = {}, auto = lang === "auto", multi = auto && autoLevel < 2, detShown = "";
     function cleanup() {
       dead = true; clearTimeout(silT); clearTimeout(idleT);
       try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* yoksay */ }
@@ -475,8 +478,10 @@
       if (dead || !a[1]) return;
       var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0];
       var usePcm = !mime || !/webm|ogg/.test(mime);   // iOS Safari: ham ses gönder
-      ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang + (usePcm ? "&encoding=linear16&sample_rate=16000" : "") +
-        "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
+      // Otomatik dil: Nova-3 çok dilli mod (language=multi), kelime başına dil bilgisi verir. Türkçe ve Almanca ipucu olarak verilir.
+      var langQ = !auto ? "language=" + lang : autoLevel === 0 ? "language=multi&language_hint=tr&language_hint=de" : autoLevel === 1 ? "language=multi" : "language=tr";
+      ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&" + langQ + (usePcm ? "&encoding=linear16&sample_rate=16000" : "") +
+        "&smart_format=true&punctuate=true&interim_results=true&endpointing=" + (multi ? 100 : 700), ["bearer", a[0]]);
       if (usePcm) {
         var ac = S.getAC();
         if (!ac) throw new Error("ses bağlamı yok");
@@ -499,6 +504,12 @@
         var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (!m || m.type !== "Results" || !m.channel || !m.channel.alternatives || !m.channel.alternatives[0]) return;
         var t = String(m.channel.alternatives[0].transcript || "").trim();
+        if (multi && m.is_final && m.channel.alternatives[0].words) {   // kelime başına dil sayılır, çoğunluk algılanan dildir
+          m.channel.alternatives[0].words.forEach(function (w) { if (w && w.language) counts[w.language] = (counts[w.language] || 0) + 1; });
+          var best = "", bn = 0;
+          Object.keys(counts).forEach(function (k) { if (counts[k] > bn) { best = k; bn = counts[k]; } });
+          if (best && best !== detShown) { detShown = best; lastLang = best === "de" ? "de" : best === "tr" ? "tr" : lastLang; if (h.onLang) h.onLang(best); }
+        }
         if (m.is_final) { if (t) finals = (finals + " " + t).trim(); interim = ""; } else interim = t;
         var all = (finals + " " + interim).trim();
         if (all && all !== shown) {
@@ -518,7 +529,8 @@
     var SRc = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SRc) { setTimeout(function () { h.onError("Bu tarayıcı konuşma tanımayı desteklemiyor."); }, 0); return { stop: function () {} }; }
     var r = new SRc(), txt = "", ended = false;
-    r.lang = lang === "de" ? "de-DE" : "tr-TR"; r.interimResults = true; r.continuous = false;
+    var sl = lang === "auto" ? lastLang : lang;   // tarayıcı dinlemesi dili kendi algılayamaz: son algılanan ya da Türkçe
+    r.lang = sl === "de" ? "de-DE" : "tr-TR"; r.interimResults = true; r.continuous = false;
     r.onresult = function (ev) { txt = ""; for (var i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript + " "; txt = txt.trim(); h.onText(txt); };
     r.onend = function () { if (!ended) { ended = true; h.onDone(txt); } };
     r.onerror = function (e) { if (e && (e.error === "not-allowed" || e.error === "service-not-allowed")) { ended = true; h.onError("Mikrofon izni verilmedi."); } };
@@ -526,13 +538,14 @@
     return { stop: function () { ended = true; try { r.abort(); } catch (e) { /* yoksay */ } } };
   }
 
-  function voiceLoop() {
+  function voiceLoop(keepErr) {
     if (!voice || busy) return;
-    setStatus("🎙 Dinliyorum… konuş");
-    setErr("");
     var lang = langEl.value;
+    setStatus(lang === "auto" ? "🎙 Dinliyorum… Türkçe ya da Almanca konuş" : "🎙 Dinliyorum… konuş");
+    if (!keepErr) setErr("");
     var h = {
       onText: function (t) { inEl.value = t; autosize(); },
+      onLang: function (code) { setStatus("🎙 Dinliyorum · algılanan dil: " + (LANG_NAME[code] || code)); },
       onDone: function (t) {
         lis = null;
         if (!voice) return;
@@ -542,8 +555,15 @@
       },
       onError: function (msg) { lis = null; voiceOff(msg); },
       onFallback: function (why) {
-        dgBroken = true; lis = null;
+        lis = null;
         if (!voice) return;
+        if (lang === "auto" && autoLevel < 2) {   // çok dilli mod açılmadı: bir alt seviyeyi dene (ipuçsuz multi, sonra sadece Türkçe)
+          autoLevel++;
+          if (autoLevel === 2) setErr("Otomatik dil algılama açılamadı (" + why + "), şimdilik sadece Türkçe dinleniyor.");
+          voiceLoop(true);
+          return;
+        }
+        dgBroken = true;
         setErr("Deepgram dinleme açılamadı (" + why + "), tarayıcı dinlemesine geçildi.");
         lis = srListen(lang, h);
       }
