@@ -7,7 +7,7 @@
   if (!logEl) return;
   var inEl = $("aiIn"), sendEl = $("aiSend"), attEl = $("aiAttach"), fileEl = $("aiFile"), chipsEl = $("aiChips");
   var thinkEl = $("aiThink"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
-  var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt"), lenEl = $("aiLen");
+  var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt"), lenEl = $("aiLen"), ttsEl = $("aiTts");
 
   var LS_LOG = "almanca.ai", LS_PREF = "almanca.aiPref";
   var LOG_MAX = 30;                  // saklanan en çok mesaj
@@ -27,6 +27,7 @@
       thinkEl.checked = p.think === true;
       if (p.lang === "de" || p.lang === "tr" || p.lang === "auto") langEl.value = p.lang;
       if (/^[1-5]$/.test(String(p.len))) lenEl.value = String(p.len);
+      if (p.tts === "gemini" || p.tts === "google") ttsEl.value = p.tts;
       if (p.stt === "browser" || p.stt === "deepgram") sttEl.value = p.stt;
     } catch (e) { /* yoksay */ }
     try {
@@ -36,7 +37,7 @@
       }).slice(-LOG_MAX);
     } catch (e) { msgs = []; }
   }
-  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, lang: langEl.value, stt: sttEl.value, len: lenEl.value })); } catch (e) { /* yoksay */ } }
+  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, lang: langEl.value, stt: sttEl.value, len: lenEl.value, tts: ttsEl.value })); } catch (e) { /* yoksay */ } }
   function saveLog() {
     try {
       var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [] }; });
@@ -351,6 +352,7 @@
   inEl.addEventListener("input", autosize);
   thinkEl.addEventListener("change", savePref);
   lenEl.addEventListener("change", savePref);
+  ttsEl.addEventListener("change", savePref);
   newEl.addEventListener("click", function () {
     if (busy && ctrl) ctrl.abort();
     if (voice) voiceOff(""); stopSpeak(); msgs = []; pending = []; renderChips(); updateHint(); setErr(""); saveLog(); render();
@@ -422,10 +424,18 @@
     if (!parts.length) { if (onEnd) onEnd(); return; }
     if (btn) { speakingEl = btn; btn.classList.add("on"); }
     unlockAudio();
-    var fetchPart = function (p) {   // her parça kendi diline uygun WaveNet sesiyle okunur
-      var voiceName = p.lang === "tr" ? "tr-TR-Wavenet-A" : "de-DE-Wavenet-F";
-      return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: p.text, lang: p.lang, provider: "google", voice: voiceName }) })
+    var gemOk = true;   // Gemini sesi hata verirse (ör. günlük limit) bu okuma boyunca WaveNet'e geçilir
+    var req = function (body) {
+      return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
         .then(function (r) { if (!r.ok) throw new Error("http_" + r.status); return r.blob(); });
+    };
+    var fetchPart = function (p) {   // her parça kendi diline uygun sesle okunur
+      var wave = function () { return req({ text: p.text, lang: p.lang, provider: "google", voice: p.lang === "tr" ? "tr-TR-Wavenet-A" : "de-DE-Wavenet-F" }); };
+      if (ttsEl.value === "gemini" && gemOk) {
+        return req({ text: p.text, lang: p.lang, provider: "gemini", voice: "Aoede", prompt: "clear, warm and natural, like a friendly helpful assistant" })
+          .catch(function (e) { gemOk = false; setErr("Gemini sesi hata verdi (" + ((e && e.message) || "hata") + "), WaveNet kullanılıyor."); return wave(); });
+      }
+      return wave();
     };
     var i = 0, next = fetchPart(parts[0]);
     var play = function () {

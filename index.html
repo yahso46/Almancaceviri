@@ -96,7 +96,7 @@
   #aiSend { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   #aiSend.stop { background: var(--danger); border-color: var(--danger); color: #fff; }
   #aiVoice.on { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
-  #aiLang, #aiLen { max-width: 14em; }
+  #aiLang, #aiLen, #aiTts { max-width: 14em; }
   #aiErr:empty, #aiStatus:empty, #aiHint:empty { display: none; }
   #aiStatus { margin: 8px 0 0; color: var(--accent); font-size: .95rem; min-height: 1.2em; }
   @media (prefers-reduced-motion: reduce) { #aiVoice.on { animation: none; } }
@@ -347,6 +347,10 @@
           <option value="auto">Otomatik (Türkçe + Almanca)</option>
           <option value="tr">Sadece Türkçe</option>
           <option value="de">Sadece Almanca</option>
+        </select>
+        <select id="aiTts" class="fld" aria-label="Seslendirme motoru">
+          <option value="google">Ses: WaveNet</option>
+          <option value="gemini">Ses: Google Gemini</option>
         </select>
         <select id="aiStt" class="fld" aria-label="Dinleme motoru">
           <option value="deepgram">Dinleme: Deepgram</option>
