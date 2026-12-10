@@ -60,7 +60,10 @@
   #listen, #kalip, #tutor, #aimode { display: flex; flex-direction: column; gap: 18px; }
   .tabs .tab { font-size: .92rem; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
   /* Yapay zeka sekmesi */
+  /* Yazı kutusu ve mikrofon aşağıda sabit kalır, sohbet yukarıda kayar */
   .aibar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .aidock { position: sticky; bottom: 0; z-index: 5; background: var(--panel); margin-top: 12px; padding: 8px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .aidock .aicomp { margin-top: 6px; }
   .aibar label { display: flex; align-items: center; gap: 6px; font-size: .95rem; }
   #aiLog { display: flex; flex-direction: column; gap: 12px; min-height: 80px; }
   .aimsg { max-width: 94%; border-radius: 14px; padding: 10px 12px; overflow-wrap: anywhere; line-height: 1.5; font-size: 1rem; }
@@ -88,11 +91,13 @@
   .aichip button { background: none; border: 0; color: var(--muted); font-size: 1.1rem; cursor: pointer; padding: 0 2px; }
   .aicomp { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
   #aiIn { flex: 1; min-height: 44px; max-height: 180px; resize: none; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; font: inherit; font-size: 1rem; line-height: 1.35; }
-  #aiAttach, #aiSend { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); cursor: pointer; font: inherit; font-size: .95rem; padding: 0 14px; }
-  #aiAttach { width: 44px; padding: 0; font-size: 1.4rem; }
+  #aiAttach, #aiVoice, #aiSend { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); cursor: pointer; font: inherit; font-size: .95rem; padding: 0 14px; }
+  #aiAttach, #aiVoice { width: 44px; padding: 0; font-size: 1.4rem; flex: none; }
   #aiSend { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   #aiSend.stop { background: var(--danger); border-color: var(--danger); color: #fff; }
   #aiVoice.on { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
+  #aiLang { max-width: 11em; }
+  #aiErr:empty, #aiStatus:empty, #aiHint:empty { display: none; }
   #aiStatus { margin: 8px 0 0; color: var(--accent); font-size: .95rem; min-height: 1.2em; }
   @media (prefers-reduced-motion: reduce) { #aiVoice.on { animation: none; } }
   #aiErr, #aiHint { margin: 8px 0 0; color: var(--danger); font-size: .9rem; min-height: 1em; }
@@ -339,18 +344,20 @@
           <option value="tr">Türkçe konuş</option>
           <option value="de">Almanca konuş</option>
         </select>
-        <button type="button" id="aiVoice" class="fld" aria-pressed="false" aria-label="Konuşma modunu aç">🎙 Konuşma modu</button>
         <button type="button" id="aiNew" class="fld">Yeni sohbet</button>
       </div>
       <div id="aiLog" aria-live="polite"></div>
-      <p id="aiErr" role="alert"></p>
-      <p id="aiStatus" role="status" aria-live="polite"></p>
-      <div id="aiChips" hidden></div>
-      <p id="aiHint"></p>
-      <div class="aicomp">
-        <button type="button" id="aiAttach" aria-label="Resim, PDF veya dosya ekle" title="Dosya ekle">+</button>
-        <textarea id="aiIn" rows="1" placeholder="Bir şey sor… (resim, PDF eklenebilir)" aria-label="Mesaj"></textarea>
-        <button type="button" id="aiSend">Gönder</button>
+      <div class="aidock">
+        <p id="aiErr" role="alert"></p>
+        <p id="aiStatus" role="status" aria-live="polite"></p>
+        <div id="aiChips" hidden></div>
+        <p id="aiHint"></p>
+        <div class="aicomp">
+          <button type="button" id="aiAttach" aria-label="Resim, PDF veya dosya ekle" title="Dosya ekle">+</button>
+          <button type="button" id="aiVoice" aria-pressed="false" aria-label="Konuşma modunu aç" title="Konuşma modu: konuş, cevabı sesli dinle">🎙</button>
+          <textarea id="aiIn" rows="1" placeholder="Bir şey sor…" aria-label="Mesaj"></textarea>
+          <button type="button" id="aiSend">Gönder</button>
+        </div>
       </div>
       <input type="file" id="aiFile" accept="image/*,application/pdf,.pdf,.txt,.md,.csv,.json,.log" multiple hidden>
     </section>
