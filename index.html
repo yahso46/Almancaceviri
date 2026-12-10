@@ -92,6 +92,9 @@
   #aiAttach { width: 44px; padding: 0; font-size: 1.4rem; }
   #aiSend { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   #aiSend.stop { background: var(--danger); border-color: var(--danger); color: #fff; }
+  #aiVoice.on { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
+  #aiStatus { margin: 8px 0 0; color: var(--accent); font-size: .95rem; min-height: 1.2em; }
+  @media (prefers-reduced-motion: reduce) { #aiVoice.on { animation: none; } }
   #aiErr, #aiHint { margin: 8px 0 0; color: var(--danger); font-size: .9rem; min-height: 1em; }
   #aiHint { color: var(--muted); min-height: 0; }
   .tuhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
@@ -332,10 +335,16 @@
           <option value="deepseek">DeepSeek</option>
         </select>
         <label><input type="checkbox" id="aiThink"> Derin düşün</label>
+        <select id="aiLang" class="fld" aria-label="Konuşma dili">
+          <option value="tr">Türkçe konuş</option>
+          <option value="de">Almanca konuş</option>
+        </select>
+        <button type="button" id="aiVoice" class="fld" aria-pressed="false" aria-label="Konuşma modunu aç">🎙 Konuşma modu</button>
         <button type="button" id="aiNew" class="fld">Yeni sohbet</button>
       </div>
       <div id="aiLog" aria-live="polite"></div>
       <p id="aiErr" role="alert"></p>
+      <p id="aiStatus" role="status" aria-live="polite"></p>
       <div id="aiChips" hidden></div>
       <p id="aiHint"></p>
       <div class="aicomp">
@@ -2095,6 +2104,7 @@
   // Kalıp sekmesi (kalip.js) için ortak araçlar
   window.__app = {
     SR: SR, TTS: TTS, collapseRepeats: collapseRepeats, str: str, err: tabError, onTab: null,
+    stt: { getAC: getAC, pcmRecorder: pcmRecorder, getToken: tuGetToken },   // Yapay zeka sekmesinin konuşma modu için
     tab: function () { return curTab; },
     ttsCancel: function () { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } },
     // Kalıp sekmesi: kayıtlı sesi olmayan Almanca cümleleri Deepgram/Google sesiyle okur (vo: "m" erkek, "f" kadın)

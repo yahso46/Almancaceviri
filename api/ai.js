@@ -13,7 +13,7 @@ const GEMINI_MODELS = () => [process.env.GEMINI_CHAT_MODEL || "gemini-3.8-flash"
 const DEEPSEEK_MODEL = () => process.env.DEEPSEEK_CHAT_MODEL || "deepseek-flash";
 const IMG_MIME = /^image\/(png|jpe?g|webp|gif)$/;
 
-function systemText() {
+function systemText(voice) {
   const d = new Date().toISOString().slice(0, 10);
   return [
     "Sen yardımsever, dürüst ve bilgili bir yapay zeka asistanısın. Kullanıcı Yasin, Almanya'da yaşayan bir Türk.",
@@ -21,8 +21,9 @@ function systemText() {
     "Cevabı net ve düzenli ver: gerektiğinde kısa başlıklar, madde işaretleri ve kod blokları kullan. Basit soruya kısa cevap ver, karmaşık soruya ayrıntılı cevap ver.",
     "Emin olmadığın şeyi uydurma: bildiğini söyle, belirsiz kısmı açıkça belirt. İnternete erişimin yok, güncel bilgi gerekiyorsa bunu söyle.",
     "Resim veya belge verilirse içindeki metni ve içeriği dikkatle oku, sorulan şeye ona göre cevap ver.",
+    voice ? "SESLİ KONUŞMA MODU: Cevabın sesli okunacak. Kısa ve konuşma diliyle cevap ver (en çok 3-5 cümle), markdown, madde işareti, başlık, tablo veya kod bloğu kullanma, bağlantı yazma. Kullanıcı ayrıntı isterse o zaman uzat." : "",
     "Bugünün tarihi: " + d + ".",
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 function sseHead(res) {
@@ -39,6 +40,7 @@ function cleanBody(b) {
   if (!b || typeof b !== "object" || !Array.isArray(b.messages)) return null;
   const model = b.model === "deepseek" ? "deepseek" : "gemini";
   const think = b.think === true;
+  const voice = b.voice === true;
   let attBytes = 0;
   const msgs = [];
   for (const m of b.messages.slice(-MAX_MSGS)) {
@@ -59,7 +61,7 @@ function cleanBody(b) {
     msgs.push({ role: m.role, text, atts });
   }
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return null;
-  return { model, think, msgs };
+  return { model, think, voice, msgs };
 }
 
 // Satır satır SSE okuyucu: her "data:" satırı için cb(jsonString) çağırır.
@@ -84,7 +86,7 @@ async function errText(r) { try { return (await r.text()).slice(0, 300); } catch
 // ---- Gemini ----
 function geminiBody(c, thinkMode) {
   const body = {
-    systemInstruction: { parts: [{ text: systemText() }] },
+    systemInstruction: { parts: [{ text: systemText(c.voice) }] },
     contents: c.msgs.map(function (m) {
       const parts = [];
       for (const a of m.atts) parts.push({ inlineData: { mimeType: a.mime, data: a.data } });
@@ -146,7 +148,7 @@ async function runGemini(c, res, key) {
 
 // ---- DeepSeek ----
 function deepseekMessages(c) {
-  const msgs = [{ role: "system", content: systemText() }];
+  const msgs = [{ role: "system", content: systemText(c.voice) }];
   for (const m of c.msgs) {
     if (m.role === "model") { msgs.push({ role: "assistant", content: m.text || " " }); continue; }
     if (!m.atts.length) { msgs.push({ role: "user", content: m.text || " " }); continue; }

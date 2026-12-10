@@ -7,6 +7,7 @@
   if (!logEl) return;
   var inEl = $("aiIn"), sendEl = $("aiSend"), attEl = $("aiAttach"), fileEl = $("aiFile"), chipsEl = $("aiChips");
   var modelEl = $("aiModel"), thinkEl = $("aiThink"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
+  var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus");
 
   var LS_LOG = "almanca.ai", LS_PREF = "almanca.aiPref";
   var LOG_MAX = 30;                  // saklanan en çok mesaj
@@ -15,6 +16,7 @@
   var msgs = [];                     // {role, text, shown, thought, atts:[{name,mime,data}], names:[], err}
   var pending = [];                  // sıradaki mesajın ekleri
   var busy = false, ctrl = null, audio = null, audioGen = 0, speakingEl = null;
+  var voice = false, lis = null, dgBroken = false;   // konuşma modu
 
   /* ---------- kayıt ---------- */
   function load() {
@@ -22,6 +24,7 @@
       var p = JSON.parse(localStorage.getItem(LS_PREF) || "{}");
       if (p.model === "deepseek" || p.model === "gemini") modelEl.value = p.model;
       thinkEl.checked = p.think === true;
+      if (p.lang === "de" || p.lang === "tr") langEl.value = p.lang;
     } catch (e) { /* yoksay */ }
     try {
       var a = JSON.parse(localStorage.getItem(LS_LOG) || "[]");
@@ -30,7 +33,7 @@
       }).slice(-LOG_MAX);
     } catch (e) { msgs = []; }
   }
-  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ model: modelEl.value, think: thinkEl.checked })); } catch (e) { /* yoksay */ } }
+  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ model: modelEl.value, think: thinkEl.checked, lang: langEl.value })); } catch (e) { /* yoksay */ } }
   function saveLog() {
     try {
       var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [] }; });
@@ -252,7 +255,7 @@
       if (m.role === "model" && (!m.text || m.err && !m.text)) continue;   // boş/hatalı cevapları geçmişe katma
       rev.push({ role: m.role, text: text, atts: atts });
     }
-    return { model: model, think: thinkEl.checked, messages: rev.reverse() };
+    return { model: model, think: thinkEl.checked, voice: voice, messages: rev.reverse() };
   }
   var ERR = {
     quota: "Kota doldu (ücretsiz limit). Biraz sonra dene ya da diğer modeli seç.",
@@ -306,6 +309,7 @@
       if (!am.text && !am.err) am.err = "Boş cevap geldi. Tekrar dene.";
       if (!am.text) { msgs.splice(msgs.length - 1, 1); var n2 = node(); if (n2) n2.remove(); if (am.err) setErr(am.err); }
       saveLog(); render();
+      if (voice) afterAnswer(am);
     }
     fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pl), signal: ctrl.signal }).then(function (r) {
       if (!r.ok) {
@@ -348,7 +352,7 @@
   thinkEl.addEventListener("change", savePref);
   newEl.addEventListener("click", function () {
     if (busy && ctrl) ctrl.abort();
-    stopSpeak(); msgs = []; pending = []; renderChips(); updateHint(); setErr(""); saveLog(); render();
+    if (voice) voiceOff(""); stopSpeak(); msgs = []; pending = []; renderChips(); updateHint(); setErr(""); saveLog(); render();
   });
 
   /* ---------- sesli okuma (WaveNet) ---------- */
@@ -375,16 +379,19 @@
     if (audio) { try { audio.pause(); } catch (e) { /* yoksay */ } audio.onended = null; audio.onerror = null; }
     if (speakingEl) { speakingEl.classList.remove("on"); speakingEl = null; }
   }
+  function unlockAudio() {   // iOS: sesi tıklama anında aç
+    audio = audio || new Audio();
+    try { audio.src = SILENT; audio.play().catch(function () { /* yoksay */ }); } catch (e) { /* yoksay */ }
+  }
   var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
-  function speak(btn, text) {
-    if (speakingEl === btn) { stopSpeak(); return; }
+  function speak(btn, text, onEnd, onFail) {
+    if (btn && speakingEl === btn) { stopSpeak(); return; }
     stopSpeak();
     var clean = stripForSpeech(text);
-    if (!clean) return;
+    if (!clean) { if (onEnd) onEnd(); return; }
     var lang = guessLang(clean), parts = chunks(clean), gen = ++audioGen;
-    speakingEl = btn; btn.classList.add("on");
-    audio = audio || new Audio();
-    try { audio.src = SILENT; audio.play().catch(function () { /* yoksay */ }); } catch (e) { /* iOS: tıklama anında sesi aç */ }
+    if (btn) { speakingEl = btn; btn.classList.add("on"); }
+    unlockAudio();
     var voice = lang === "tr" ? "tr-TR-Wavenet-A" : "de-DE-Wavenet-F";
     var fetchPart = function (s) {
       return fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: s, lang: lang, provider: "google", voice: voice }) })
@@ -397,14 +404,144 @@
         if (gen !== audioGen) return;
         var url = URL.createObjectURL(blob);
         next = i + 1 < parts.length ? fetchPart(parts[i + 1]) : null;   // bir sonrakini önceden hazırla
-        audio.onended = function () { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } i++; if (next) play(); else stopSpeak(); };
-        audio.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } stopSpeak(); setErr("Ses çalınamadı."); };
+        audio.onended = function () { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } i++; if (next) play(); else { stopSpeak(); if (onEnd) onEnd(); } };
+        audio.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } stopSpeak(); setErr("Ses çalınamadı."); if (onFail) onFail(); };
         audio.src = url;
-        audio.play().catch(function () { stopSpeak(); setErr("Ses çalınamadı."); });
-      }).catch(function (e) { if (gen === audioGen) { stopSpeak(); setErr("Ses servisi hata verdi (" + ((e && e.message) || "hata") + ")."); } });
+        audio.play().catch(function () { stopSpeak(); setErr("Ses çalınamadı."); if (onFail) onFail(); });
+      }).catch(function (e) { if (gen === audioGen) { stopSpeak(); setErr("Ses servisi hata verdi (" + ((e && e.message) || "hata") + ")."); if (onFail) onFail(); } });
     };
     play();
   }
+
+
+  /* ---------- konuşma modu: dinle → gönder → cevabı sesli oku → tekrar dinle ---------- */
+  function setStatus(t) { statusEl.textContent = t || ""; }
+
+  // Deepgram canlı dinleme (ana betikteki ortak araçlarla). h: { onText, onDone(text), onError(msg), onFallback }
+  function dgListen(lang, h) {
+    var S = window.__app && window.__app.stt;
+    var dead = false, ws = null, rec = null, stream = null, nodes = [], finals = "", interim = "", shown = "", silT = null, idleT = null, opened = false, queue = [];
+    function cleanup() {
+      dead = true; clearTimeout(silT); clearTimeout(idleT);
+      try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { /* yoksay */ }
+      nodes.forEach(function (n) { try { n.disconnect(); } catch (e) { /* yoksay */ } }); nodes = [];
+      try { if (ws) { ws.onmessage = ws.onclose = ws.onerror = ws.onopen = null; ws.close(); } } catch (e) { /* yoksay */ }
+      if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* yoksay */ } stream = null; }
+    }
+    function done() { if (dead) return; var t = (finals + " " + interim).trim(); cleanup(); h.onDone(t); }
+    function fail(e) {
+      if (dead) return;
+      cleanup();
+      var n = e && e.name;
+      if (n === "NotAllowedError" || n === "SecurityError") { h.onError("Mikrofon izni verilmedi. Adres çubuğundan izin ver."); return; }
+      if (n === "NotFoundError") { h.onError("Mikrofon bulunamadı."); return; }
+      h.onFallback((e && e.message) || "hata");
+    }
+    if (!S || !navigator.mediaDevices || !window.WebSocket) { setTimeout(function () { h.onFallback("desteklenmiyor"); }, 0); return { stop: function () { dead = true; } }; }
+    var strP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+      .then(function (st) { if (dead) { st.getTracks().forEach(function (t) { t.stop(); }); return null; } stream = st; return st; });
+    Promise.all([S.getToken(), strP]).then(function (a) {
+      if (dead || !a[1]) return;
+      var mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0];
+      var usePcm = !mime || !/webm|ogg/.test(mime);   // iOS Safari: ham ses gönder
+      ws = new WebSocket("wss://api.deepgram.com/v1/listen?model=nova-3&language=" + lang + (usePcm ? "&encoding=linear16&sample_rate=16000" : "") +
+        "&smart_format=true&punctuate=true&interim_results=true&endpointing=700", ["bearer", a[0]]);
+      if (usePcm) {
+        var ac = S.getAC();
+        if (!ac) throw new Error("ses bağlamı yok");
+        var src = ac.createMediaStreamSource(stream);
+        nodes.push(src);
+        rec = S.pcmRecorder(ac, src);
+      } else rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 64000 });
+      rec.ondataavailable = function (ev) {
+        if (!ev.data || !ev.data.size || dead) return;
+        if (ws.readyState === 1) ws.send(ev.data); else if (ws.readyState === 0) queue.push(ev.data);
+      };
+      rec.start(250);
+      ws.onopen = function () {
+        opened = true;
+        queue.forEach(function (b) { ws.send(b); }); queue = [];
+        idleT = setTimeout(function () { if (!shown) done(); }, 15000);   // 15 sn ses gelmezse bırak
+      };
+      ws.onmessage = function (ev) {
+        if (dead) return;
+        var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (!m || m.type !== "Results" || !m.channel || !m.channel.alternatives || !m.channel.alternatives[0]) return;
+        var t = String(m.channel.alternatives[0].transcript || "").trim();
+        if (m.is_final) { if (t) finals = (finals + " " + t).trim(); interim = ""; } else interim = t;
+        var all = (finals + " " + interim).trim();
+        if (all && all !== shown) {
+          shown = all; h.onText(all);
+          clearTimeout(idleT); clearTimeout(silT);
+          silT = setTimeout(done, 1400);   // konuşma durup 1,4 sn geçince gönder
+        }
+      };
+      ws.onerror = function () { if (!opened) fail(new Error("bağlantı")); };
+      ws.onclose = function (ev) { if (dead) return; if (!opened) fail(new Error("bağlantı " + ((ev && ev.code) || ""))); else done(); };
+    }).catch(fail);
+    return { stop: function () { if (!dead) cleanup(); } };
+  }
+
+  // Tarayıcı konuşma tanıması (yedek)
+  function srListen(lang, h) {
+    var SRc = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SRc) { setTimeout(function () { h.onError("Bu tarayıcı konuşma tanımayı desteklemiyor."); }, 0); return { stop: function () {} }; }
+    var r = new SRc(), txt = "", ended = false;
+    r.lang = lang === "de" ? "de-DE" : "tr-TR"; r.interimResults = true; r.continuous = false;
+    r.onresult = function (ev) { txt = ""; for (var i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript + " "; txt = txt.trim(); h.onText(txt); };
+    r.onend = function () { if (!ended) { ended = true; h.onDone(txt); } };
+    r.onerror = function (e) { if (e && (e.error === "not-allowed" || e.error === "service-not-allowed")) { ended = true; h.onError("Mikrofon izni verilmedi."); } };
+    try { r.start(); } catch (e) { ended = true; h.onError("Dinleme başlatılamadı."); }
+    return { stop: function () { ended = true; try { r.abort(); } catch (e) { /* yoksay */ } } };
+  }
+
+  function voiceLoop() {
+    if (!voice || busy) return;
+    setStatus("🎙 Dinliyorum… konuş");
+    setErr("");
+    var lang = langEl.value;
+    var h = {
+      onText: function (t) { inEl.value = t; autosize(); },
+      onDone: function (t) {
+        lis = null;
+        if (!voice) return;
+        if (!t.trim()) { voiceOff("Ses duyulmadı, konuşma modu kapandı."); return; }
+        inEl.value = t; autosize(); setStatus("Düşünüyor…");
+        start();
+      },
+      onError: function (msg) { lis = null; voiceOff(msg); },
+      onFallback: function (why) {
+        dgBroken = true; lis = null;
+        if (!voice) return;
+        setErr("Deepgram dinleme açılamadı (" + why + "), tarayıcı dinlemesine geçildi.");
+        lis = srListen(lang, h);
+      }
+    };
+    lis = dgBroken ? srListen(lang, h) : dgListen(lang, h);
+  }
+  function afterAnswer(am) {
+    if (!voice) return;
+    if (!am.text) { voiceOff(am.err || "Cevap gelmedi, konuşma modu kapandı."); return; }
+    setStatus("🔊 Konuşuyor… (kapatmak için konuşma modu düğmesine dokun)");
+    speak(null, am.text, function () { if (voice) voiceLoop(); }, function () { voiceOff("Ses çalınamadı, konuşma modu kapandı."); });
+  }
+  function voiceOn() {
+    if (!navigator.mediaDevices) { setErr("Bu tarayıcı mikrofon kullanamıyor."); return; }
+    voice = true; voiceEl.classList.add("on"); voiceEl.setAttribute("aria-pressed", "true");
+    var S = window.__app && window.__app.stt;
+    if (S) S.getAC();   // iOS: ses bağlamı tıklama anında açılsın
+    unlockAudio();
+    voiceLoop();
+  }
+  function voiceOff(msg) {
+    voice = false; voiceEl.classList.remove("on"); voiceEl.setAttribute("aria-pressed", "false");
+    if (lis) { try { lis.stop(); } catch (e) { /* yoksay */ } lis = null; }
+    stopSpeak();
+    if (busy && ctrl) ctrl.abort();
+    setStatus(msg || "");
+  }
+  voiceEl.addEventListener("click", function () { if (voice) voiceOff(""); else voiceOn(); });
+  langEl.addEventListener("change", function () { savePref(); if (voice && lis) { try { lis.stop(); } catch (e) { /* yoksay */ } lis = null; voiceLoop(); } });
 
   logEl.addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-act]");
@@ -419,7 +556,7 @@
   });
 
   document.addEventListener("tabchange", function (ev) {
-    if (ev.detail !== "ai") stopSpeak();
+    if (ev.detail !== "ai") { stopSpeak(); if (voice) voiceOff(""); }
   });
 
   load(); render(); updateHint(); autosize();
