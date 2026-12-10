@@ -1,5 +1,12 @@
 {
   "functions": {
-    "api/*.js": { "maxDuration": 30 }
+    "api/ai.js": { "maxDuration": 60 },
+    "api/login.js": { "maxDuration": 30 },
+    "api/pattern.js": { "maxDuration": 30 },
+    "api/simli-token.js": { "maxDuration": 30 },
+    "api/speak.js": { "maxDuration": 30 },
+    "api/stt-token.js": { "maxDuration": 30 },
+    "api/translate.js": { "maxDuration": 30 },
+    "api/tutor.js": { "maxDuration": 30 }
   }
 }

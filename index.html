@@ -57,7 +57,43 @@
   .spk svg { width: 18px; height: 18px; fill: currentColor; }
   .spk:active { background: var(--accent); color: var(--accent-ink); }
   [hidden] { display: none !important; }
-  #listen, #kalip, #tutor { display: flex; flex-direction: column; gap: 18px; }
+  #listen, #kalip, #tutor, #aimode { display: flex; flex-direction: column; gap: 18px; }
+  .tabs .tab { font-size: .92rem; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+  /* Yapay zeka sekmesi */
+  .aibar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .aibar label { display: flex; align-items: center; gap: 6px; font-size: .95rem; }
+  #aiLog { display: flex; flex-direction: column; gap: 12px; min-height: 80px; }
+  .aimsg { max-width: 94%; border-radius: 14px; padding: 10px 12px; overflow-wrap: anywhere; line-height: 1.5; font-size: 1rem; }
+  .aimsg.u { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
+  .aimsg.a { align-self: flex-start; background: var(--raised); border: 1px solid var(--line); }
+  .aimsg .aifiles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .aimsg .aifiles span, .aichip { background: rgba(0,0,0,.18); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
+  .aimd p { margin: 0 0 .6em; } .aimd p:last-child { margin-bottom: 0; }
+  .aimd h4 { margin: .8em 0 .3em; font-size: 1.02rem; }
+  .aimd ul, .aimd ol { margin: 0 0 .6em; padding-left: 1.3em; }
+  .aimd pre { background: #0f0b16; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: .88rem; margin: .5em 0; }
+  .aimd code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; background: rgba(0,0,0,.25); padding: 1px 4px; border-radius: 4px; }
+  .aimd pre code { background: none; padding: 0; }
+  .aimd blockquote { margin: .4em 0; padding-left: 10px; border-left: 3px solid var(--line2); color: var(--muted); }
+  .aimd a { color: var(--accent); }
+  .aiwait { color: var(--muted); font-style: italic; }
+  .aierr { color: var(--danger); }
+  .aithink { margin-bottom: 8px; color: var(--muted); font-size: .9rem; }
+  .aithink summary { cursor: pointer; }
+  .aithought { white-space: pre-wrap; margin-top: 6px; max-height: 220px; overflow: auto; }
+  .aiact { display: flex; gap: 8px; margin-top: 8px; }
+  .aiact .spk.on { background: var(--accent); color: var(--accent-ink); }
+  #aiChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .aichip { background: var(--raised); display: inline-flex; align-items: center; gap: 6px; }
+  .aichip button { background: none; border: 0; color: var(--muted); font-size: 1.1rem; cursor: pointer; padding: 0 2px; }
+  .aicomp { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
+  #aiIn { flex: 1; min-height: 44px; max-height: 180px; resize: none; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; font: inherit; font-size: 1rem; line-height: 1.35; }
+  #aiAttach, #aiSend { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); cursor: pointer; font: inherit; font-size: .95rem; padding: 0 14px; }
+  #aiAttach { width: 44px; padding: 0; font-size: 1.4rem; }
+  #aiSend { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  #aiSend.stop { background: var(--danger); border-color: var(--danger); color: #fff; }
+  #aiErr, #aiHint { margin: 8px 0 0; color: var(--danger); font-size: .9rem; min-height: 1em; }
+  #aiHint { color: var(--muted); min-height: 0; }
   .tuhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
   .tuphase { display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .8rem; font-weight: 600; }
   .tufocus { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
@@ -201,6 +237,7 @@
     <button type="button" class="tab on" id="tabListen">Dinleyici</button>
     <button type="button" class="tab" id="tabKalip">Kalıp</button>
     <button type="button" class="tab" id="tabTutor">Sohbet</button>
+    <button type="button" class="tab" id="tabAi">Yapay zeka</button>
   </nav>
 
   <div id="listen">
@@ -283,6 +320,30 @@
         <ul id="kProfList"></ul>
         <div class="tubtns"><button class="sec" id="kReset" type="button">Tüm ilerlemeyi sil</button></div>
       </details>
+    </section>
+  </div>
+
+  <div id="aimode" hidden>
+    <section class="panel">
+      <h2>Yapay zeka</h2>
+      <div class="aibar">
+        <select id="aiModel" class="fld" aria-label="Model">
+          <option value="gemini">Gemini</option>
+          <option value="deepseek">DeepSeek</option>
+        </select>
+        <label><input type="checkbox" id="aiThink"> Derin düşün</label>
+        <button type="button" id="aiNew" class="fld">Yeni sohbet</button>
+      </div>
+      <div id="aiLog" aria-live="polite"></div>
+      <p id="aiErr" role="alert"></p>
+      <div id="aiChips" hidden></div>
+      <p id="aiHint"></p>
+      <div class="aicomp">
+        <button type="button" id="aiAttach" aria-label="Resim, PDF veya dosya ekle" title="Dosya ekle">+</button>
+        <textarea id="aiIn" rows="1" placeholder="Bir şey sor… (resim, PDF eklenebilir)" aria-label="Mesaj"></textarea>
+        <button type="button" id="aiSend">Gönder</button>
+      </div>
+      <input type="file" id="aiFile" accept="image/*,application/pdf,.pdf,.txt,.md,.csv,.json,.log" multiple hidden>
     </section>
   </div>
 
@@ -2011,7 +2072,7 @@
   function showTab(name) {
     curTab = name;
     if (name === "tutor" && typeof avView === "function") avView();   // avatar yalnızca Sohbet sekmesi açılınca yüklenir
-    var tabs = { listen: "tabListen", kalip: "tabKalip", tutor: "tabTutor" };
+    var tabs = { listen: "tabListen", kalip: "tabKalip", tutor: "tabTutor", aimode: "tabAi" };
     Object.keys(tabs).forEach(function (k) {
       $(k).hidden = k !== name;
       $(tabs[k]).classList.toggle("on", k === name);
@@ -2021,10 +2082,12 @@
     if (name !== "listen") { ttsPause = false; ttsId++; stopDg(); if (TTS) { try { TTS.cancel(); } catch (e) { /* yoksay */ } stopDg(); } }
     if (name === "tutor") { tuRender(); if (!tu.log.length && !tuBusy) tuTurn("", "start"); }
     if (window.__app && window.__app.onTab) window.__app.onTab(name);
+    document.dispatchEvent(new CustomEvent("tabchange", { detail: name === "aimode" ? "ai" : name }));
   }
   $("tabListen").addEventListener("click", function () { showTab("listen"); });
   $("tabKalip").addEventListener("click", function () { showTab("kalip"); });
   $("tabTutor").addEventListener("click", function () { showTab("tutor"); });
+  $("tabAi").addEventListener("click", function () { showTab("aimode"); });
   tuLoad();
   tuRender();
  
@@ -2049,5 +2112,6 @@
 </script>
 <script src="/patterns.js"></script>
 <script src="/kalip.js"></script>
+<script src="/ai.js"></script>
 </body>
 </html>
