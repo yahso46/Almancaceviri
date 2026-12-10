@@ -6,7 +6,7 @@
   var logEl = $("aiLog");
   if (!logEl) return;
   var inEl = $("aiIn"), sendEl = $("aiSend"), attEl = $("aiAttach"), fileEl = $("aiFile"), chipsEl = $("aiChips");
-  var thinkEl = $("aiThink"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
+  var thinkEl = $("aiThink"), webEl = $("aiWeb"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
   var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt"), lenEl = $("aiLen"), ttsEl = $("aiTts");
 
   var LS_LOG = "almanca.ai", LS_PREF = "almanca.aiPref";
@@ -25,6 +25,7 @@
     try {
       var p = JSON.parse(localStorage.getItem(LS_PREF) || "{}");
       thinkEl.checked = p.think === true;
+      webEl.checked = p.web === true;
       if (p.lang === "de" || p.lang === "tr" || p.lang === "auto") langEl.value = p.lang;
       if (/^[1-5]$/.test(String(p.len))) lenEl.value = String(p.len);
       if (p.tts === "gemini" || p.tts === "google") ttsEl.value = p.tts;
@@ -33,14 +34,14 @@
     try {
       var a = JSON.parse(localStorage.getItem(LS_LOG) || "[]");
       if (Array.isArray(a)) msgs = a.filter(function (m) { return m && (m.role === "user" || m.role === "model") && typeof m.text === "string"; }).map(function (m) {
-        return { role: m.role, text: m.text, shown: m.shown || m.text, thought: m.thought || "", atts: [], names: m.names || [] };
+        return { role: m.role, text: m.text, shown: m.shown || m.text, thought: m.thought || "", atts: [], names: m.names || [], src: Array.isArray(m.src) ? m.src : [] };
       }).slice(-LOG_MAX);
     } catch (e) { msgs = []; }
   }
-  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, lang: langEl.value, stt: sttEl.value, len: lenEl.value, tts: ttsEl.value })); } catch (e) { /* yoksay */ } }
+  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, web: webEl.checked, lang: langEl.value, stt: sttEl.value, len: lenEl.value, tts: ttsEl.value })); } catch (e) { /* yoksay */ } }
   function saveLog() {
     try {
-      var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [] }; });
+      var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [], src: (m.src || []).slice(0, 8) }; });
       localStorage.setItem(LS_LOG, JSON.stringify(keep));
     } catch (e) { /* yoksay */ }
   }
@@ -98,7 +99,7 @@
       d.innerHTML = h;
     } else {
       d.innerHTML = '<details class="aithink"' + (m.thought ? "" : " hidden") + '><summary>Düşünme</summary><div class="aithought"></div></details>' +
-        '<div class="aimd"></div>' +
+        '<div class="aimd"></div><div class="aisrc" hidden></div>' +
         '<div class="aiact"><button type="button" class="spk" data-act="spk" aria-label="Sesli oku" title="Sesli oku">' + ICON_SPK + '</button><button type="button" class="spk" data-act="copy" aria-label="Kopyala" title="Kopyala">' + ICON_COPY + "</button></div>";
       fillAssistant(d, m);
     }
@@ -106,8 +107,14 @@
   }
   function fillAssistant(d, m) {
     var md0 = d.querySelector(".aimd");
-    md0.innerHTML = m.text ? md(stripTags(m.text)) : (m.err ? "" : '<span class="aiwait">Yazıyor…</span>');
+    md0.innerHTML = m.text ? md(stripTags(m.text)) : (m.err ? "" : '<span class="aiwait">' + esc(m.status || "Yazıyor…") + '</span>');
     if (m.err) md0.innerHTML += '<p class="aierr">' + esc(m.err) + "</p>";
+    var sr = d.querySelector(".aisrc");
+    if (sr) {
+      sr.hidden = !(m.src && m.src.length);
+      sr.textContent = "";
+      (m.src || []).forEach(function (x) { if (!/^https?:\/\//i.test(x.url)) return; var a = document.createElement("a"); a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = x.title || x.url; sr.appendChild(a); });
+    }
     var det = d.querySelector(".aithink");
     if (det) { det.hidden = !m.thought; if (m.thought) det.querySelector(".aithought").textContent = m.thought; }
     var act = d.querySelector(".aiact");
@@ -257,7 +264,7 @@
       if (m.role === "model" && (!m.text || m.err && !m.text)) continue;   // boş/hatalı cevapları geçmişe katma
       rev.push({ role: m.role, text: text, atts: atts });
     }
-    return { think: thinkEl.checked, voice: voice, lang: langEl.value, len: +lenEl.value || 3, messages: rev.reverse() };
+    return { think: thinkEl.checked, web: webEl.checked, voice: voice, lang: langEl.value, len: +lenEl.value || 3, messages: rev.reverse() };
   }
   var ERR = {
     quota: "DeepSeek hız sınırına takıldı. Biraz sonra tekrar dene.",
@@ -279,7 +286,7 @@
       var shown = typed, names = pending.map(function (p) { return p.name; });
       var full = (r.prefix.length ? r.prefix.join("\n\n") + "\n\n" : "") + (typed || (r.atts.length || r.prefix.length ? "Bu ekleri incele ve özetle." : ""));
       msgs.push({ role: "user", text: full, shown: shown, atts: r.atts, names: names });
-      var am = { role: "model", text: "", thought: "", atts: [], names: [] };
+      var am = { role: "model", text: "", thought: "", atts: [], names: [], src: [] };
       msgs.push(am);
       inEl.value = ""; autosize(); pending = []; renderChips(); updateHint();
       busy = true; setBusyUi(true);
@@ -325,6 +332,8 @@
         var j; try { j = JSON.parse(d); } catch (e) { return; }
         if (j.t === "text") { am.text += j.d; sched(); }
         else if (j.t === "thought") { am.thought += j.d; sched(); }
+        else if (j.t === "status") { am.status = String(j.d).slice(0, 100); sched(); }
+        else if (j.t === "sources") { am.src = j.d; sched(); }
         else if (j.t === "error") { am.err = /^blocked|^finish/.test(j.d) ? "Model bu isteğe cevap vermedi (" + j.d + ")." : "Akış yarıda kesildi."; }
       };
       var pump = function () {
@@ -351,6 +360,7 @@
   function autosize() { inEl.style.height = "auto"; inEl.style.height = Math.min(inEl.scrollHeight, 180) + "px"; }
   inEl.addEventListener("input", autosize);
   thinkEl.addEventListener("change", savePref);
+  webEl.addEventListener("change", savePref);
   lenEl.addEventListener("change", savePref);
   ttsEl.addEventListener("change", savePref);
   newEl.addEventListener("click", function () {

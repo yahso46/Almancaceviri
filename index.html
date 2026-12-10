@@ -71,6 +71,8 @@
   .aimsg.a { align-self: flex-start; background: var(--raised); border: 1px solid var(--line); }
   .aimsg .aifiles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .aimsg .aifiles span, .aichip { background: rgba(0,0,0,.18); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
+  .aisrc { margin-top: 8px; font-size: .85rem; display: flex; flex-wrap: wrap; gap: 6px; }
+  .aisrc a { color: var(--accent, #9bd); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aimd p { margin: 0 0 .6em; } .aimd p:last-child { margin-bottom: 0; }
   .aimd h4 { margin: .8em 0 .3em; font-size: 1.02rem; }
   .aimd ul, .aimd ol { margin: 0 0 .6em; padding-left: 1.3em; }
@@ -336,6 +338,7 @@
       <h2>Yapay zeka</h2>
       <div class="aibar">
         <label><input type="checkbox" id="aiThink"> Derin düşün</label>
+        <label><input type="checkbox" id="aiWeb"> İnternette ara</label>
         <select id="aiLen" class="fld" aria-label="Cevap uzunluğu">
           <option value="1">Cevap: çok kısa</option>
           <option value="2">Cevap: kısa</option>

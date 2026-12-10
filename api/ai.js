@@ -21,7 +21,7 @@ const LENGTHS = {
   5: { t: "CEVAP UZUNLUĞU: ÇOK UZUN VE KAPSAMLI. Konuyu bütün yönleriyle, derinlemesine işle: arka plan, ayrıntılar, örnekler, istisnalar, karşılaştırmalar ve varsa pratik öneriler. Başlıklarla bölümlere ayır ve uzun, eksiksiz bir cevap yaz.", v: "10-14 cümle." },
 };
 
-function systemText(voice, len, lang) {
+function systemText(voice, len, lang, web) {
   const d = new Date().toISOString().slice(0, 10);
   const L = LENGTHS[len] || LENGTHS[3];
   return [
@@ -29,7 +29,7 @@ function systemText(voice, len, lang) {
     "Kullanıcının yazdığı dilde cevap ver (çoğunlukla Türkçe, bazen Almanca). Konu serbest: bilgi, yazı, kod, hesap, çeviri, belge ve resim yorumlama.",
     "Cevabı net ve düzenli ver: gerektiğinde kısa başlıklar, madde işaretleri ve kod blokları kullan.",
     voice ? "" : L.t,
-    "Emin olmadığın şeyi uydurma: bildiğini söyle, belirsiz kısmı açıkça belirt. İnternete erişimin yok, güncel bilgi gerekiyorsa bunu söyle.",
+    "Emin olmadığın şeyi uydurma: bildiğini söyle, belirsiz kısmı açıkça belirt. " + (web ? "İnternette arama yapabilir ve bağlantıdaki sayfaları okuyabilirsin: güncel, bilmediğin ya da doğrulanması gereken konularda ara, bulduğun bilgiyi kendi cümlelerinle özetle." : "İnternete erişimin yok, güncel bilgi gerekiyorsa bunu söyle.") + "",
     "Resim veya belge verilirse içindeki metni ve içeriği dikkatle oku, sorulan şeye ona göre cevap ver.",
     "DİL ETİKETİ: Cevap sesli okunurken doğru dilin sesi seçilsin diye, Türkçe bir cevabın içindeki Almanca kelime, ifade, cümle veya örnek kısımları <de> ve </de> etiketleriyle sar. Örnek: Selamlaşırken <de>Guten Morgen</de> denir. Yalnızca Almanca kısmı sar, etiketi başka yerde kullanma. Cevabın tamamı Almancaysa etiket kullanma. İngilizce ya da başka dildeki kısımları etiketleme.",
     voice && lang === "de" ? "KONUŞMA DİLİ: Kullanıcı Almanca konuşmayı seçti. Cevabı baştan sona Almanca ver (kullanıcı açıkça Türkçe istemedikçe) ve <de> etiketi kullanma." : "",
@@ -52,6 +52,7 @@ function cleanBody(b) {
   if (!b || typeof b !== "object" || !Array.isArray(b.messages)) return null;
   const think = b.think === true;
   const voice = b.voice === true;
+  const web = b.web === true;
   const lang = b.lang === "de" ? "de" : "auto";
   const len = [1, 2, 3, 4, 5].includes(b.len) ? b.len : 3;
   let attBytes = 0;
@@ -74,7 +75,7 @@ function cleanBody(b) {
     msgs.push({ role: m.role, text, atts });
   }
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return null;
-  return { think, voice, lang, len, msgs };
+  return { think, voice, lang, len, web, msgs };
 }
 
 // Satır satır SSE okuyucu: her "data:" satırı için cb(jsonString) çağırır.
@@ -98,7 +99,7 @@ async function errText(r) { try { return (await r.text()).slice(0, 300); } catch
 
 // ---- DeepSeek ----
 function deepseekMessages(c) {
-  const msgs = [{ role: "system", content: systemText(c.voice, c.len, c.lang) }];
+  const msgs = [{ role: "system", content: systemText(c.voice, c.len, c.lang, c.web) }];
   for (const m of c.msgs) {
     if (m.role === "model") { msgs.push({ role: "assistant", content: m.text || " " }); continue; }
     if (!m.atts.length) { msgs.push({ role: "user", content: m.text || " " }); continue; }
@@ -118,6 +119,7 @@ async function runDeepseek(c, res, key) {
     thinking: { type: c.think ? "enabled" : "disabled" },
   };
   if (c.think) body.reasoning_effort = "high";
+  if (c.web) body.tools = [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }];   // DeepSeek sunucu tarafında arar ve sayfa okur (ek ücret yok)
   let r;
   try {
     r = await fetch(process.env.DEEPSEEK_API_URL || "https://api.deepseek.com/chat/completions", {
@@ -136,10 +138,30 @@ async function runDeepseek(c, res, key) {
   try {
     await readSse(r, function (d) {
       let j; try { j = JSON.parse(d); } catch (e) { return; }
+      if (j.error && !(j.choices && j.choices.length)) { send(res, { t: "error", d: "stream_failed" }); return; }
+      const ev = j.server_tool_event;   // arama ilerlemesi (alan adları belgede kesin değil, esnek okunur)
+      if (ev && typeof ev === "object") {
+        const started = ev.call_started || ((ev.type === "call_started" || ev.event === "call_started") ? ev : null);
+        if (started) {
+          const a = started.action || {};
+          const q = a.query || (Array.isArray(a.queries) && a.queries[0]);
+          send(res, { t: "status", d: q ? "Aranıyor: " + String(q).slice(0, 80) : a.url ? "Sayfa okunuyor" : "Aranıyor" });
+        }
+      }
       const dl = j.choices && j.choices[0] && j.choices[0].delta;
       if (!dl) return;
       if (typeof dl.reasoning_content === "string" && dl.reasoning_content) send(res, { t: "thought", d: dl.reasoning_content });
       if (typeof dl.content === "string" && dl.content) send(res, { t: "text", d: dl.content });
+      if (Array.isArray(dl.annotations) && dl.annotations.length) {   // kaynaklar (son parçada gelir)
+        const seen = new Set(), src = [];
+        for (const an of dl.annotations) {
+          const u = (an && an.url_citation) || an || {};
+          if (typeof u.url !== "string" || !/^https?:\/\//i.test(u.url) || seen.has(u.url)) continue;
+          seen.add(u.url);
+          src.push({ url: u.url.slice(0, 500), title: String(u.title || u.url).slice(0, 160) });
+        }
+        if (src.length) send(res, { t: "sources", d: src.slice(0, 8) });
+      }
     });
   } catch (e) { send(res, { t: "error", d: "stream_failed" }); }
   send(res, { t: "done" });
