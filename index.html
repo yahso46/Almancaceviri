@@ -207,6 +207,9 @@
   #tutor.video #tuSimBox { max-width: min(100%, 58vh); }
   #tuAvStatus { font-size: .8rem; color: var(--muted); margin-top: 6px; }
   #tuAvStatus:empty { display: none; }
+  .tusub { margin: 10px 2px 0; padding: 8px 12px; border-radius: 14px; background: rgba(0,0,0,.28); text-align: center; font-size: 1.05rem; line-height: 1.4; min-height: 2.8em; display: flex; align-items: center; justify-content: center; }
+  .tusub[hidden] { display: none; }
+  .tusub:empty::before { content: " "; }
   .histbar { display: flex; justify-content: flex-end; margin-top: 12px; }
   .histbar button { padding: 6px 14px; font-size: .85rem; color: var(--muted); }
   .histbar[hidden], #tutor.video .histbar { display: none; }
@@ -388,7 +391,8 @@
         <div id="tuStBox" hidden></div>
         <div id="tuSimBox" hidden><video id="tuSimVideo" autoplay playsinline muted></video><audio id="tuSimAudio" autoplay></audio></div>
         <div id="tuAvStatus"></div>
-      </div></div>
+      </div>
+      <div id="tuSub" class="tusub" hidden aria-live="off"></div></div>
       <div class="histbar"><button class="sec" id="tuHist" type="button" hidden aria-expanded="false">Geçmiş</button></div>
       <div id="tuLog" class="tulog" aria-live="polite"></div>
       <p id="tuErr" role="alert"></p>
@@ -422,6 +426,7 @@
         <label><input type="checkbox" id="tuHands" checked> Eller serbest: Lena bitince mikrofon kendiliğinden açılır</label>
         <label><input type="checkbox" id="tuAuto" checked> Sustuğunda cevabı otomatik gönder</label>
         <label><input type="checkbox" id="tuSpeak" checked> Lena sesli konuşsun</label>
+        <label><input type="checkbox" id="tuSubOn" checked> Altyazı: konuştuğu cümleyi videonun altında göster</label>
         <div class="tuvoice" style="display:grid;gap:8px;margin:8px 0">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Ses servisi</span>
             <select id="tuTts" aria-label="Ses servisi" class="fld">
@@ -1152,7 +1157,7 @@
   var tuLogEl = $("tuLog"), tuPhaseEl = $("tuPhase"), tuFocusEl = $("tuFocus"), tuIn = $("tuIn"), tuSendBtn = $("tuSend");
   var tuMicEl = $("tuMic"), tuErrEl = $("tuErr"), tuRepeatBtn = $("tuRepeat"), tuResetBtn = $("tuReset");
   var TU_LOG_MAX = 30;   // saklanan en fazla yazışma (kullanıcı ve Lena mesajları birlikte)
-  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuNameEl = $("tuName"), tuModeEl = $("tuMode"), tuLevelEl = $("tuLevel"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
+  var tuHandsEl = $("tuHands"), tuAutoEl = $("tuAuto"), tuSpeakEl = $("tuSpeak"), tuSubOnEl = $("tuSubOn"), tuSubEl = $("tuSub"), tuDebugEl = $("tuDebug"), tuLlmEl = $("tuLlm"), tuNameEl = $("tuName"), tuModeEl = $("tuMode"), tuLevelEl = $("tuLevel"), tuStyleEl = $("tuStyle"), tuSttEl = $("tuStt"), tuAvOnEl = $("tuAvOn"), tuAvWhichEl = $("tuAvWhich"), tuStBox = $("tuStBox"), tuStKeyEl = $("tuStKey"), tuSimFaceEl = $("tuSimFace"), tuSimBox = $("tuSimBox"), tuSimVideo = $("tuSimVideo"), tuSimAudio = $("tuSimAudio"), tuAvWrap = $("tuAvWrap"), tuAvBox = $("tuAvatar"), tuAvStatus = $("tuAvStatus"), tuGainEl = $("tuGain"), tuGainValEl = $("tuGainVal"), tuLangEl = $("tuLang"),
       tuLenaEl = $("tuLena"), tuVoiceDeEl = $("tuVoiceDe"), tuVoiceTrEl = $("tuVoiceTr"), tuExprEl = $("tuExpr"),
       tuTtsEl = $("tuTts"), tuVoiceGEl = $("tuVoiceG"), tuVoiceHDEl = $("tuVoiceHD"), tuVoiceXAIEl = $("tuVoiceXAI");
   [["almanca.voiceDe", tuVoiceDeEl], ["almanca.voiceTr", tuVoiceTrEl], ["almanca.expr", tuExprEl], ["almanca.tts", tuTtsEl], ["almanca.voiceG", tuVoiceGEl], ["almanca.voiceHD", tuVoiceHDEl], ["almanca.voiceXAI", tuVoiceXAIEl], ["almanca.style", tuStyleEl], ["almanca.stt", tuSttEl], ["almanca.gain", tuGainEl], ["almanca.llm", tuLlmEl], ["almanca.name", tuNameEl], ["almanca.mode", tuModeEl], ["almanca.level", tuLevelEl], ["almanca.avWhich", tuAvWhichEl], ["almanca.stKey", tuStKeyEl], ["almanca.simFace", tuSimFaceEl]].forEach(function (p) {
@@ -1215,7 +1220,7 @@
       localStorage.setItem("tutor.v1", JSON.stringify({
         tu: { log: tu.log.slice(-TU_LOG_MAX), phase: tu.phase, focus: tu.focus, parent: tu.parent, target: tu.target, memo: tu.memo, counts: tu.counts },
         skills: tuSkills, results: tuResults.slice(-12),
-        opts: { hands: tuHandsEl.checked, auto: tuAutoEl.checked, speak: tuSpeakEl.checked }
+        opts: { hands: tuHandsEl.checked, auto: tuAutoEl.checked, speak: tuSpeakEl.checked, sub: tuSubOnEl.checked }
       }));
     } catch (e) { /* yoksay */ }
   }
@@ -1249,6 +1254,7 @@
         if (typeof j.opts.hands === "boolean") tuHandsEl.checked = j.opts.hands;
         if (typeof j.opts.auto === "boolean") tuAutoEl.checked = j.opts.auto;
         if (typeof j.opts.speak === "boolean") tuSpeakEl.checked = j.opts.speak;
+        if (typeof j.opts.sub === "boolean") tuSubOnEl.checked = j.opts.sub;
       }
     } catch (e) { /* kayıt okunamazsa sıfırdan başla */ }
   }
@@ -1427,6 +1433,17 @@
     });
   }
   // Stork yüzü sesi kendisi çalar: gelen ses AudioBuffer'a çevrilip ona verilir (aynı sesi ayrıca çalmayız).
+  /* Altyazı: ses gerçekten başladığı anda o cümleyi videonun altında gösterir (cümle cümle). */
+  var subPending = null;
+  function subClear() { subPending = null; tuSubEl.textContent = ""; tuSubEl.hidden = true; }
+  function subStart() {
+    if (!subPending) return;
+    var g = subPending; subPending = null;
+    if (!tuSubOnEl.checked) return;
+    tuSubEl.lang = g.lang === "tr" ? "tr" : "de";
+    tuSubEl.textContent = g.text;
+    tuSubEl.hidden = false;
+  }
   function stPlay(url, ok, fail) {
     var settled = false;
     function fin(f) { if (settled) return; settled = true; try { URL.revokeObjectURL(url); } catch (e) { /* yoksay */ } f(); }
@@ -1437,6 +1454,7 @@
     }).then(function (buf) {
       if (!buf || settled) return;
       if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now() + 300; tuTimShow(); }
+      subStart();
       stLive.speak(buf).catch(function () { /* yoksay */ });
       setTimeout(function () { fin(ok); }, (buf.duration + 0.5) * 1000);   // ses ve dudak gecikmesi bitince sıradaki cümle
     }).catch(function () { fin(fail); });
@@ -1495,6 +1513,7 @@
     }).then(function (x) {
       if (!x || settled || !simC) { if (!settled) done(fail, false); return; }
       if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now(); tuTimShow(); }
+      subStart();
       for (var i = 0; i < x.pcm.length; i += 6000) simC.sendAudioData(x.pcm.subarray(i, i + 6000));
       setTimeout(function () { done(ok, true); }, (x.dur + 0.5) * 1000);
     }).catch(function () { done(fail, false); });   // olmazsa aynı ses normal çalınır
@@ -1575,7 +1594,7 @@
     if (simC) { try { simC.ClearBuffer(); } catch (e) { /* yoksay */ } }
   }
 
-  function stopDg() { avStop(); var a = dgAudio; if (a) { try { a.onended = null; a.onerror = null; a.onplaying = null; a.pause(); } catch (e) { /* yoksay */ } } }
+  function stopDg() { subClear(); avStop(); var a = dgAudio; if (a) { try { a.onended = null; a.onerror = null; a.onplaying = null; a.pause(); } catch (e) { /* yoksay */ } } }
   (function unlockAudio() {   // telefonlar sesi yalnızca dokunuştan sonra serbest bırakır: ilk dokunuşta çalma iznini al
     function go() {
       document.removeEventListener("pointerdown", go, true); document.removeEventListener("keydown", go, true);
@@ -1648,6 +1667,7 @@
       a.onerror = function () { a.onended = null; a.onerror = null; fin(fail); };
       a.onplaying = function () {
         a.onplaying = null;
+        subStart();
         if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now(); tuTimShow(); }
         if (meta) avSpeak(meta.text, meta.lang, a.duration && isFinite(a.duration) ? a.duration * 1000 : 0);
       };
@@ -1691,14 +1711,15 @@
       pre.push(dgFetch(g.text, g.lang, ix === 0));   // parçayı hemen hazırlat (Almanca ve Türkçe Deepgram sesiyle, olmazsa telefon sesi)
       if (waiting) { waiting = false; next(ix); }
     }
-    function end() { ended = true; if (waiting) { waiting = false; if (done && id === ttsId) done(); } }
+    function end() { ended = true; if (waiting) { waiting = false; if (done && id === ttsId) { subClear(); done(); } } }
     function next(i) {
       if (id !== ttsId) return;
       if (i >= list.length) {
-        if (ended) { if (done) done(); } else waiting = true;
+        if (ended) { subClear(); if (done) done(); } else waiting = true;
         return;
       }
       var g = list[i];
+      subPending = g;
       function phone() {
         if (id !== ttsId) return;
         if (!TTS) { next(i + 1); return; }
@@ -1708,7 +1729,7 @@
         var u = new SpeechSynthesisUtterance(g.text);
         u.lang = g.lang === "tr" ? "tr-TR" : "de-DE"; u.rate = 0.95;
         u.onend = go;
-        u.onstart = function () { if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now(); tuTim.ttsReady = tuTim.ttsReady || tuTim.play; tuTimShow(); } avSpeak(g.text, g.lang, 0); };
+        u.onstart = function () { subStart(); if (!tuTim.play && tuTim.reply) { tuTim.play = Date.now(); tuTim.ttsReady = tuTim.ttsReady || tuTim.play; tuTimShow(); } avSpeak(g.text, g.lang, 0); };
         u.onerror = function (ev) {
           var er = ev && ev.error;
           if (id === ttsId && (er === "language-unavailable" || er === "voice-unavailable")) {
@@ -2097,7 +2118,8 @@
       });
     }, 4 * 60 * 1000);
   })();
-  tuSpeakEl.addEventListener("change", tuSave);
+  tuSpeakEl.addEventListener("change", function () { tuSave(); if (!tuSpeakEl.checked) subClear(); });
+  tuSubOnEl.addEventListener("change", function () { tuSave(); subClear(); });
 
   /* ---------- Sekmeler ---------- */
   function showTab(name) {
