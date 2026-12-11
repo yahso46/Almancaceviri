@@ -206,6 +206,16 @@ async function synth(key, voice, text, expr) {
   return { buf: Buffer.from(await r.arrayBuffer()) };
 }
 
+// Almanca harf harf okuma (buchstabieren): "Y-A-S-I-N" ya da "Y A S I N" yazısı İngilizce harf adlarıyla okunmasın diye
+// harfler Almanca okunuşlarıyla yazılır ("Üpsilon, Ah, Ess, Ih, Enn").
+const DE_LETTER = { A: "Ah", B: "Beh", C: "Zeh", D: "Deh", E: "Eh", F: "Eff", G: "Geh", H: "Hah", I: "Ih", J: "Jott", K: "Kah", L: "Ell", M: "Emm", N: "Enn", O: "Oh", P: "Peh", Q: "Kuh", R: "Err", S: "Ess", T: "Teh", U: "Uh", V: "Fau", W: "Weh", X: "Iks", Y: "Üpsilon", Z: "Zett", Ä: "Äh", Ö: "Öh", Ü: "Üh", ẞ: "Ess-Zett", ß: "Ess-Zett" };
+function spellDe(t) {
+  const say = (m) => m.split(/[\s\-–.,]+/).filter(Boolean).map((c) => DE_LETTER[c.toUpperCase()] || c).join(", ");
+  return t
+    .replace(/(?<![\p{L}\p{N}])[A-ZÄÖÜẞ](?:[\s\-–.,]+[A-ZÄÖÜẞ])+(?![\p{L}\p{N}])/gu, say)   // Büyük harfler: "Y-A-S-I-N", "Y A S I N", "B. A."
+    .replace(/(?<![\p{L}\p{N}])\p{L}(?:-\p{L}){2,}(?![\p{L}\p{N}])/gu, say);               // Küçük harfler tireli: "y-a-s-i-n"
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -223,9 +233,10 @@ module.exports = async function handler(req, res) {
   const vtxKey = process.env.GEMINI_API_KEY;   // Vertex / Agent Platform anahtarı ("AQ." ile başlar); varsa Gemini sesi buradan gelir
   const key = gemini && vtxKey ? vtxKey : (google || gemini) ? process.env.GOOGLE_TTS_API_KEY : xai ? process.env.XAI_API_KEY : process.env.DEEPGRAM_API_KEY;
   if (!key) { console.error("tts no_key provider=" + b.provider); return res.status(503).json({ error: "no_key", provider: String(b.provider || "deepgram").slice(0, 12) }); }
-  const text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
+  let text = b && typeof b.text === "string" ? b.text.replace(/\s+/g, " ").trim().slice(0, 500) : "";
   if (!text) return res.status(400).json({ error: "bad_request" });
   const lang = b.lang === "tr" ? "tr" : "de";
+  if (lang === "de") text = spellDe(text);
   const expr = Number.isInteger(b.expressivity) ? Math.max(-2, Math.min(2, b.expressivity)) : undefined;
 
   if (gemini) {   // Gemini TTS (Google Cloud Text-to-Speech API, aynı anahtar): duygu "prompt" ile tarif edilir
@@ -308,3 +319,5 @@ module.exports = async function handler(req, res) {
     return res.status(502).json({ error: "tts_failed" });
   }
 };
+
+module.exports.spellDe = spellDe;
