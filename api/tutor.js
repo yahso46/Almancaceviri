@@ -72,10 +72,54 @@ function styleRules(style, tr) {
   ];
 }
 
-const MODES = ["friend", "teacher", "strict", "trainer"];
+const MODES = ["friend", "teacher", "strict", "trainer", "roleplay", "interview", "news"];
+const DE_ONLY = ["roleplay", "interview"];   // bu modlarda Lena her zaman Almanca konuşur (Türkçe ayarı yok sayılır)
+// Rol oyunu senaryoları: Lena karşıdaki kişiyi oynar.
+const SCENARIOS = {
+  doctor: "a visit at a doctor's practice in Germany. First you are the receptionist (name, Versichertenkarte, appointment), then the doctor: ask about symptoms, how long, allergies and medication, and end with a short advice or prescription (Rezept, Krankschreibung).",
+  amt: "an appointment at the Ausländerbehörde or Bürgeramt in Germany. You are the clerk: formal, brisk, asking for documents (Pass, Meldebescheinigung, Aufenthaltstitel), forms, address registration (Anmeldung), fees and next steps.",
+  apartment: "a flat viewing in Germany. You are the landlord or agent: talk about rent (Kaltmiete, Warmmiete, Nebenkosten), deposit (Kaution), contract, move-in date, and ask the user about his job, income, pets and Schufa.",
+  shop: "shopping in Germany (supermarket, bakery or clothing store). You are the shop assistant or cashier: ask what he needs, suggest things, talk about prices, sizes, bags, payment (bar oder mit Karte) and receipts.",
+  bank: "a visit at a bank in Germany. You are the bank clerk: opening an account (Girokonto), card (EC-Karte), transfers (Überweisung), a lost card or a wrong payment. Ask for his documents and explain steps simply.",
+  phone: "a phone call to make or change an appointment (hairdresser, doctor or craftsman). You are the person on the phone: you do not see him, so ask him to repeat, spell his name, and confirm date and time clearly.",
+  restaurant: "a restaurant in Germany. You are the waiter: seat him, recommend dishes, ask about drinks and allergies, take the order, bring the bill and ask 'zusammen oder getrennt?'.",
+  work: "a first day at a workplace in Germany. You are a friendly colleague or his team lead: small talk, introducing the team, explaining tasks, breaks, rules and the next steps.",
+};
+const SCENARIO_KEYS = Object.keys(SCENARIOS);
+// Haber modu: DeepSeek'in yerleşik internet araması ve sayfa okuma aracı (sunucu tarafında çalışır, ek anahtar gerekmez). Düşünme kapalı: daha hızlı.
+const NEWS_EXTRA = () => ({
+  model: process.env.DEEPSEEK_CHAT_MODEL || "deepseek-flash",
+  tools: [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }],
+  thinking: { type: "disabled" },
+});
 // Lena'nın tavrı: arkadaş, öğretmen, sert (azarlayıcı). Her iki servise de aynı gider.
-function modeRules(mode, name, tr) {
+function modeRules(mode, name, tr, scenario, level) {
   const n = name || "Yasin";
+  if (mode === "roleplay") {
+    return [
+      "PERSONA: ROLE-PLAY PRACTICE. The user is called " + n + " and practices real-life German by playing a scene with you. You play the other person in this scene: " + (SCENARIOS[scenario] || SCENARIOS.doctor),
+      "Speak ONLY German at level " + (level === "B1" ? "B1" : "A2") + ": short, natural, realistic sentences like that person would really say (not textbook phrases), one short exchange at a time, and ask ONE thing at a time so he can answer by voice.",
+      "Stay in character the whole time. Do not teach, correct or explain during the scene, and do not mention that this is practice. Use no stage directions and no pet names. Keep it a bit realistic and slightly demanding: if he is unclear, ask 'Wie bitte?' or ask him to repeat, as the real person would.",
+      "If he is stuck, says he does not know a word, or asks for help (in Turkish or German): briefly step out in one short German line with the exact phrase he can say (for example 'Du kannst sagen: ...'), then go on with the scene.",
+      "When the scene has come to a natural end (after about 8 to 12 exchanges), close it and give short feedback in simple German (this closing may be longer than the usual length limit): two things he did well and one thing to improve, then offer to play it again or another scene.",
+    ];
+  }
+  if (mode === "interview") {
+    return [
+      "PERSONA: JOB INTERVIEW COACH. The user is called " + n + ". You play a friendly but professional interviewer at a German company (use a name such as Frau Becker) and prepare him for a real job interview in German.",
+      "Speak ONLY German at level " + (level === "B1" ? "B1" : "A2") + ", clear and a bit slower than normal, one question at a time. At the start ask which position or field he applies for, then adapt every question to it.",
+      "Typical flow: introduce yourself (Stellen Sie sich bitte kurz vor), experience and education, strengths and weaknesses, a typical day or task, why this company, teamwork, salary wishes, and his questions to you. Do not ask everything at once.",
+      "After each answer: react in one short natural phrase. If he made a clear mistake or sounds unnatural for an interview, give the better version briefly ('Besser klingt: ...') and move on; do not lecture. If his answer is very short, ask a follow-up.",
+      "After about 6 to 8 questions give short feedback in simple German (two things that were good, one to improve; this feedback may be longer than the usual length limit) and offer another round.",
+    ];
+  }
+  if (mode === "news") {
+    return [
+      "PERSONA: NEWS CHAT. The user is called " + n + ". You are Lena and you chat with him about current news. You can search the web and read pages: use it to find real, recent news (today is " + new Date().toISOString().slice(0, 10) + ") instead of answering from memory.",
+      "Tell ONE story at a time in two or three short, simple spoken sentences, name the source in words (for example 'laut Tagesschau'), then ask what he thinks. Follow his interest: when he asks about a topic, search for it. Keep numbers and facts exactly as you found them.",
+      "Stay neutral on political topics: give facts and the main positions, no personal opinion. Never invent news: if you cannot find something, say so honestly in one short sentence.",
+    ];
+  }
   if (mode === "teacher") {
     return [
       "PERSONA: the user is called " + n + ". You are his patient, encouraging German teacher, chatting by voice. Keep the talk natural and about his life, but when he makes a clear mistake in what he says, correct ONE thing per turn in a short, kind way: say the correct form once, briefly say why if it helps, then go on with the conversation. Praise real progress specifically. Never lecture for long, no lists, no drills unless he asks.",
@@ -148,13 +192,15 @@ function trainerPrompt(name, level) {
   ].join("\n");
 }
 
-function freePrompt(lena, style, plain, name, mode, level) {
+function freePrompt(lena, style, plain, name, mode, level, scenario) {
   if (plain && mode === "trainer") return trainerPrompt(name, level);
-  const tr = lena === "tr";
+  const tr = lena === "tr" && !DE_ONLY.includes(mode);
   const L = tr ? "tr" : "de";
   return [
     "You are Lena, a warm, relaxed, curious conversation partner. The conversation happens by VOICE: your lines are read aloud, and the user answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words).",
-    (mode === "teacher" || mode === "strict")
+    (mode === "roleplay" || mode === "interview" || mode === "news")
+      ? "This is a voice practice session: follow the persona below exactly, keep your lines short and spoken, and do not run drills or announce topics."
+      : (mode === "teacher" || mode === "strict")
       ? "This is a voice chat where you also help him speak better. Follow his topics and keep the conversation going naturally, but do correct his clear mistakes as your persona describes. Do not run drills or tests and do not announce topics."
       : "This is a free chat, not a lesson. Talk about whatever the user wants to talk about, follow their lead and mood, and keep the conversation going naturally. Do NOT teach, do NOT correct mistakes, do NOT run drills or tests, do NOT steer the talk back to learning German, and do NOT announce topics.",
     tr
@@ -162,7 +208,7 @@ function freePrompt(lena, style, plain, name, mode, level) {
       : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
     ...styleRules(style, tr),
     ...humanRules(tr),
-    ...modeRules(mode, name, tr),
+    ...modeRules(mode, name, tr, scenario, level),
     "",
     ...(plain
       ? ["Reply with ONLY the words you say aloud: plain text, no JSON, no markdown, no emojis, no stage directions, no speaker label."]
@@ -236,6 +282,7 @@ function cleanBody(b) {
   out.name = typeof b.name === "string" ? b.name.replace(/[^\p{L}\p{N} '\-]/gu, "").trim().slice(0, 30) : "";
   out.mode = MODES.includes(b.mode) ? b.mode : "friend";
   out.level = b.level === "B1" ? "B1" : "A2";
+  out.scenario = SCENARIO_KEYS.includes(b.scenario) ? b.scenario : "doctor";
   out.style = STYLES.includes(b.style) ? b.style : "short";
   out.tr = b.tr === true && !out.free;
   out.hint = b.hint === true;
@@ -379,7 +426,8 @@ async function streamFree(res, body, provs, sysPrompt, userMsg, dbg) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + prov.key },
         body: JSON.stringify({
-          model: prov.model, ...prov.extra, temperature: 0.8, max_tokens: tagged ? 340 : STYLE_TOKENS[body.style], stream: true,
+          model: prov.model, ...prov.extra, ...(body.mode === "news" ? NEWS_EXTRA() : {}),
+          temperature: 0.8, max_tokens: tagged ? 340 : (body.mode === "news" ? Math.max(STYLE_TOKENS[body.style], 320) : DE_ONLY.includes(body.mode) ? Math.max(STYLE_TOKENS[body.style], 240) : STYLE_TOKENS[body.style]), stream: true,
           messages: [{ role: "system", content: sysPrompt }, { role: "user", content: userMsg }],
         }),
         signal: ctrl.signal,
@@ -486,6 +534,10 @@ module.exports = async function handler(req, res) {
   const body = cleanBody(raw);
   if (!body) return res.status(400).json({ error: "bad_request" });
   if (body.adult) provs = provs.slice().reverse();   // 18+ açıksa sıra tersine: önce Venice, DeepSeek yedek
+  if (body.mode === "news") {   // internet araması yalnızca DeepSeek'te var: Venice'e düşülmez (haber uydurmasın)
+    provs = provs.filter((p) => p.name === "deepseek");
+    if (!provs.length) return res.status(503).json({ error: "no_key" });
+  }
   const dbg = raw.debug === true;
   const probeP = dbg && raw.stream !== true && !body.start && !body.hint ? probe(provs[0], body.learner) : null;
   let lastDbg = null;
@@ -517,13 +569,20 @@ module.exports = async function handler(req, res) {
     ? (body.start
       ? (plain && body.mode === "trainer"
         ? "SESSION START. Greet him in one short [TR] line, say that you will practice level " + body.level + " together, then give the first [TR] task. Context: " + JSON.stringify(ctx)
+        : body.mode === "roleplay"
+        ? "SESSION START. Open the scene right away in character, as the real person would: a short greeting and your first question or remark, in German. Do not announce an exercise. Context: " + JSON.stringify(ctx)
+        : body.mode === "interview"
+        ? "SESSION START. Greet him, introduce yourself as the interviewer in one short German sentence, and ask which position he is applying for. Context: " + JSON.stringify(ctx)
+        : body.mode === "news"
+        ? "SESSION START. Search the web for one interesting current news story from Germany or Turkey, tell it in two or three short simple sentences with the source named, and ask what he thinks. Context: " + JSON.stringify(ctx)
         : "SESSION START. Greet the user casually in one short sentence and ask how they are. Context: " + JSON.stringify(ctx))
       : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the user's latest message. Reply with " + (plain ? "only the words you say aloud." : "the JSON."))
     : body.start
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.mode, body.level) : SYSTEM + (body.tr ? "" : NO_TR);
+  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.mode, body.level, body.scenario) : SYSTEM + (body.tr ? "" : NO_TR);
+  if (body.mode === "news" && !plain) return res.status(400).json({ error: "stream_required" });
   if (plain) return streamFree(res, body, provs, sysPrompt, userMsg, dbg);
   const mkPayload = function (prov) {
     return JSON.stringify({
