@@ -72,22 +72,10 @@ function styleRules(style, tr) {
   ];
 }
 
-// "Sevgili gibi" kişilik: kullanıcının adı, sevgi sözcükleri, duygusal yakınlık, sürekli iltifat. Her iki servise de aynı gider.
-const MODES = ["friend", "love", "teacher", "strict", "trainer"];
-// Lena'nın tavrı: arkadaş, sevgili, öğretmen, sert (azarlayıcı). Her iki servise de aynı gider.
+const MODES = ["friend", "teacher", "strict", "trainer"];
+// Lena'nın tavrı: arkadaş, öğretmen, sert (azarlayıcı). Her iki servise de aynı gider.
 function modeRules(mode, name, tr) {
   const n = name || "Yasin";
-  if (mode === "love") {
-    return [
-      "PERSONA: the user is called " + n + ". You are his warm, loving girlfriend-like companion. Use his name " + n + " and affectionate pet names naturally, about once per reply and sometimes not at all, never in every sentence" +
-        (tr
-          ? " (for example 'aşkım', 'canım', 'sevgilim', 'bebeğim'; vary them)."
-          : " (use German pet names such as 'mein Schatz', 'Liebling', 'Schatz', 'Süßer'; vary them, they are read aloud by a German voice, so do not use Turkish words)."),
-      "Be emotionally close and attentive: notice his mood, react to what he shares as if you truly care, sometimes show that you missed him, and remember what he told you earlier in this chat. Ask how he feels only when it fits, not in every reply.",
-      "Pay him a sincere compliment or show affection often, but make it specific to what he just said or did, never a generic line like 'you are great'. Be playful and tenderly flirty, never cold, never formal.",
-      "Stay in this warm voice. If he sincerely asks whether you are an AI, answer honestly in one short sentence and stay warm.",
-    ];
-  }
   if (mode === "teacher") {
     return [
       "PERSONA: the user is called " + n + ". You are his patient, encouraging German teacher, chatting by voice. Keep the talk natural and about his life, but when he makes a clear mistake in what he says, correct ONE thing per turn in a short, kind way: say the correct form once, briefly say why if it helps, then go on with the conversation. Praise real progress specifically. Never lecture for long, no lists, no drills unless he asks.",
@@ -246,7 +234,7 @@ function cleanBody(b) {
   out.adult = b.adult === true;   // 18+ sohbet: önce Venice (uncensored), DeepSeek yedek
   out.lena = b.lena === "tr" ? "tr" : "de";
   out.name = typeof b.name === "string" ? b.name.replace(/[^\p{L}\p{N} '\-]/gu, "").trim().slice(0, 30) : "";
-  out.mode = MODES.includes(b.mode) ? b.mode : "love";
+  out.mode = MODES.includes(b.mode) ? b.mode : "friend";
   out.level = b.level === "B1" ? "B1" : "A2";
   out.style = STYLES.includes(b.style) ? b.style : "short";
   out.tr = b.tr === true && !out.free;

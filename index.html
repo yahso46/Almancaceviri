@@ -537,7 +537,6 @@
           </select></div>
         <div class="set"><span>Lena'nın tavrı</span>
           <select id="tuMode" aria-label="Lena'nın tavrı" class="fld">
-            <option value="love">💕 Sevgili</option>
             <option value="friend">🤝 Arkadaş</option>
             <option value="teacher">🎓 Öğretmen (nazik, hatanı düzeltir)</option>
             <option value="strict">😤 Sert (azarlar, hatanı hemen düzeltir)</option>
@@ -1182,7 +1181,6 @@
     try { localStorage.setItem("almanca.lena", tuLenaEl.value); } catch (e) { /* yoksay */ }
     if (tuDictOn) { tuFinishDict(false); tuStartDict(); }   // dinlerken dil değişirse yeni dille yeniden başla
   });
-  try { if (!localStorage.getItem("almanca.mode") && localStorage.getItem("almanca.love") === "0") localStorage.setItem("almanca.mode", "friend"); } catch (e) { /* yoksay */ }
   try { if (!localStorage.getItem("almanca.llm") && localStorage.getItem("almanca.adult") === "1") localStorage.setItem("almanca.llm", "venice"); } catch (e) { /* yoksay */ }
   try { tuDebugEl.checked = localStorage.getItem("almanca.dbg") === "1"; } catch (e) { /* yoksay */ }
   tuDebugEl.addEventListener("change", function () { try { localStorage.setItem("almanca.dbg", tuDebugEl.checked ? "1" : "0"); } catch (e) { /* yoksay */ } tuRender(); if (typeof tuTimShow === "function") tuTimShow(); });
@@ -1615,7 +1613,6 @@
   // Gemini'ye "nasıl konuş" tarifi: seçili moda göre duygu ve ton
   function tuGeminiPrompt() {
     var m = tuModeEl.value;
-    if (m === "love") return "soft, warm and affectionate, like a loving girlfriend, with a smile in the voice";
     if (m === "friend") return "relaxed, cheerful and friendly, like a close friend chatting";
     if (m === "strict") return "firm and stern, like a strict but fair teacher";
     return "clear, patient and warm, like a friendly language teacher";
