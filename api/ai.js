@@ -21,7 +21,7 @@ const LENGTHS = {
   5: { t: "CEVAP UZUNLUĞU: ÇOK UZUN VE KAPSAMLI. Konuyu bütün yönleriyle, derinlemesine işle: arka plan, ayrıntılar, örnekler, istisnalar, karşılaştırmalar ve varsa pratik öneriler. Başlıklarla bölümlere ayır ve uzun, eksiksiz bir cevap yaz.", v: "10-14 cümle." },
 };
 
-function systemText(voice, len, lang, web) {
+function systemText(voice, len, lang, web, unc) {
   const d = new Date().toISOString().slice(0, 10);
   const L = LENGTHS[len] || LENGTHS[3];
   return [
@@ -34,6 +34,7 @@ function systemText(voice, len, lang, web) {
     "DİL ETİKETİ: Cevap sesli okunurken doğru dilin sesi seçilsin diye, Türkçe bir cevabın içindeki Almanca kelime, ifade, cümle veya örnek kısımları <de> ve </de> etiketleriyle sar. Örnek: Selamlaşırken <de>Guten Morgen</de> denir. Yalnızca Almanca kısmı sar, etiketi başka yerde kullanma. Cevabın tamamı Almancaysa etiket kullanma. İngilizce ya da başka dildeki kısımları etiketleme.",
     voice && lang === "de" ? "KONUŞMA DİLİ: Kullanıcı Almanca konuşmayı seçti. Cevabı baştan sona Almanca ver (kullanıcı açıkça Türkçe istemedikçe) ve <de> etiketi kullanma." : "",
     voice ? "SESLİ KONUŞMA MODU: Cevabın sesli okunacak. Konuşma diliyle cevap ver, markdown, madde işareti, başlık, tablo veya kod bloğu kullanma, bağlantı yazma. Cevap uzunluğu: " + L.v + " Kullanıcı ayrıntı isterse o zaman uzat." : "",
+    unc ? "SANSÜRSÜZ MOD: Kullanıcı yetişkin ve bu modu bilerek seçti. Konudan kaçınma, ahlak dersi verme, gereksiz uyarı ya da nasihat ekleme; dürüst ve doğrudan cevap ver." : "",
     "Bugünün tarihi: " + d + ".",
   ].filter(Boolean).join("\n");
 }
@@ -52,7 +53,8 @@ function cleanBody(b) {
   if (!b || typeof b !== "object" || !Array.isArray(b.messages)) return null;
   const think = b.think === true;
   const voice = b.voice === true;
-  const web = b.web === true;
+  const unc = b.unc === true;   // sansürsüz mod: Venice (düşünme, internet ve resim yok)
+  const web = b.web === true && !unc;
   const lang = b.lang === "de" ? "de" : "auto";
   const len = [1, 2, 3, 4, 5].includes(b.len) ? b.len : 3;
   let attBytes = 0;
@@ -75,7 +77,7 @@ function cleanBody(b) {
     msgs.push({ role: m.role, text, atts });
   }
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return null;
-  return { think, voice, lang, len, web, msgs };
+  return { think: think && !unc, voice, lang, len, web, unc, msgs };
 }
 
 // Satır satır SSE okuyucu: her "data:" satırı için cb(jsonString) çağırır.
@@ -99,7 +101,7 @@ async function errText(r) { try { return (await r.text()).slice(0, 300); } catch
 
 // ---- DeepSeek ----
 function deepseekMessages(c) {
-  const msgs = [{ role: "system", content: systemText(c.voice, c.len, c.lang, c.web) }];
+  const msgs = [{ role: "system", content: systemText(c.voice, c.len, c.lang, c.web, c.unc) }];
   for (const m of c.msgs) {
     if (m.role === "model") { msgs.push({ role: "assistant", content: m.text || " " }); continue; }
     if (!m.atts.length) { msgs.push({ role: "user", content: m.text || " " }); continue; }
@@ -169,6 +171,44 @@ async function runDeepseek(c, res, key) {
   return true;
 }
 
+// ---- Venice (sansürsüz mod): yalnızca yazı, düşünme kapalı, internet yok ----
+async function runVenice(c, res, key) {
+  const url = process.env.TUTOR_API_URL || "https://api.venice.ai/api/v1/chat/completions";
+  const body = {
+    model: process.env.TUTOR_MODEL || "deepseek-v4-1-flash-1017-uncensored",
+    messages: deepseekMessages(c),
+    stream: true,
+    max_tokens: 6000,
+    temperature: 0.8,
+  };
+  if (/venice\.ai/.test(url)) body.venice_parameters = { include_venice_system_prompt: false, disable_thinking: true, strip_thinking_response: true };
+  let r;
+  try {
+    r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(55000),
+    });
+  } catch (e) { return { status: 0, text: "timeout_or_network" }; }
+  if (!r.ok) {
+    const tx = await errText(r);
+    console.error("ai venice http " + r.status + " " + tx);
+    return { status: r.status, text: tx };
+  }
+  sseHead(res);
+  try {
+    await readSse(r, function (d) {
+      let j; try { j = JSON.parse(d); } catch (e) { return; }
+      const dl = j.choices && j.choices[0] && j.choices[0].delta;
+      if (dl && typeof dl.content === "string" && dl.content) send(res, { t: "text", d: dl.content });
+    });
+  } catch (e) { send(res, { t: "error", d: "stream_failed" }); }
+  send(res, { t: "done" });
+  res.end();
+  return true;
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -189,6 +229,15 @@ module.exports = async function handler(req, res) {
   if (!c) return res.status(400).json({ error: "bad_request" });
   if (c.error) return res.status(413).json({ error: c.error });
 
+  if (c.unc) {
+    const vkey = process.env.TUTOR_API_KEY;
+    if (!vkey) return res.status(503).json({ error: "unc_no_key" });
+    if (c.msgs.some(function (m) { return m.atts.length; })) return res.status(400).json({ error: "unc_no_images" });
+    const t1 = Date.now();
+    const o = await runVenice(c, res, vkey);
+    if (o === true) { console.log("ai ok venice ms=" + (Date.now() - t1)); return; }
+    return res.status(o.status === 429 ? 429 : o.status === 0 ? 504 : 502).json({ error: o.status === 429 ? "quota" : o.status === 0 ? "timeout_or_network" : "upstream_failed", status: o.status });
+  }
   const key = process.env.DEEPSEEK_API_KEY;
   if (!key) { console.error("ai no_key"); return res.status(503).json({ error: "no_key" }); }
   if (c.msgs.some(function (m) { return m.atts.some(function (a) { return a.mime === "application/pdf"; }); })) {

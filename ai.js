@@ -6,7 +6,7 @@
   var logEl = $("aiLog");
   if (!logEl) return;
   var inEl = $("aiIn"), sendEl = $("aiSend"), attEl = $("aiAttach"), fileEl = $("aiFile"), chipsEl = $("aiChips");
-  var thinkEl = $("aiThink"), webEl = $("aiWeb"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
+  var engEl = $("aiEng"), thinkEl = $("aiThink"), webEl = $("aiWeb"), newEl = $("aiNew"), errEl = $("aiErr"), hintEl = $("aiHint");
   var voiceEl = $("aiVoice"), langEl = $("aiLang"), statusEl = $("aiStatus"), sttEl = $("aiStt"), lenEl = $("aiLen"), ttsEl = $("aiTts");
 
   var LS_LOG = "almanca.ai", LS_PREF = "almanca.aiPref";
@@ -25,6 +25,7 @@
     try {
       var p = JSON.parse(localStorage.getItem(LS_PREF) || "{}");
       thinkEl.checked = p.think === true;
+      if (p.eng === "venice") engEl.value = "venice";
       webEl.checked = p.web === true;
       if (p.lang === "de" || p.lang === "tr" || p.lang === "auto") langEl.value = p.lang;
       if (/^[1-5]$/.test(String(p.len))) lenEl.value = String(p.len);
@@ -38,7 +39,7 @@
       }).slice(-LOG_MAX);
     } catch (e) { msgs = []; }
   }
-  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ think: thinkEl.checked, web: webEl.checked, lang: langEl.value, stt: sttEl.value, len: lenEl.value, tts: ttsEl.value })); } catch (e) { /* yoksay */ } }
+  function savePref() { try { localStorage.setItem(LS_PREF, JSON.stringify({ eng: engEl.value, think: thinkEl.checked, web: webEl.checked, lang: langEl.value, stt: sttEl.value, len: lenEl.value, tts: ttsEl.value })); } catch (e) { /* yoksay */ } }
   function saveLog() {
     try {
       var keep = msgs.slice(-LOG_MAX).map(function (m) { return { role: m.role, text: m.text.slice(0, 20000), shown: (m.shown || "").slice(0, 4000), thought: "", names: m.names || [], src: (m.src || []).slice(0, 8) }; });
@@ -264,7 +265,7 @@
       if (m.role === "model" && (!m.text || m.err && !m.text)) continue;   // boş/hatalı cevapları geçmişe katma
       rev.push({ role: m.role, text: text, atts: atts });
     }
-    return { think: thinkEl.checked, web: webEl.checked, voice: voice, lang: langEl.value, len: +lenEl.value || 3, messages: rev.reverse() };
+    return { unc: engEl.value === "venice", think: thinkEl.checked, web: webEl.checked, voice: voice, lang: langEl.value, len: +lenEl.value || 3, messages: rev.reverse() };
   }
   var ERR = {
     quota: "DeepSeek hız sınırına takıldı. Biraz sonra tekrar dene.",
@@ -273,7 +274,9 @@
     too_big: "Ekler çok büyük. Daha küçük ya da daha az dosya ekle.",
     timeout_or_network: "Cevap zamanında gelmedi. Tekrar dene.",
     pdf_not_supported: "Bu model PDF'yi doğrudan okuyamıyor.",
-    upstream_failed: "DeepSeek hata verdi. Tekrar dene."
+    upstream_failed: "Yapay zeka hata verdi. Tekrar dene.",
+    unc_no_images: "Sansürsüz modda resim okunmuyor. Resimsiz sor ya da Sansürlü (DeepSeek) seç.",
+    unc_no_key: "Sunucuda sansürsüz servis anahtarı (TUTOR_API_KEY) tanımlı değil."
   };
 
   function start() {
@@ -359,6 +362,13 @@
   inEl.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); start(); } });
   function autosize() { inEl.style.height = "auto"; inEl.style.height = Math.min(inEl.scrollHeight, 180) + "px"; }
   inEl.addEventListener("input", autosize);
+  function engView() {   // Sansürsüz modda düşünme, internet araması ve resim yok
+    var u = engEl.value === "venice";
+    thinkEl.disabled = u; webEl.disabled = u;
+    thinkEl.parentNode.style.opacity = webEl.parentNode.style.opacity = u ? "0.45" : "";
+  }
+  engEl.addEventListener("change", function () { savePref(); engView(); });
+  engView();
   thinkEl.addEventListener("change", savePref);
   webEl.addEventListener("change", savePref);
   lenEl.addEventListener("change", savePref);

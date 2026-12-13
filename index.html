@@ -98,7 +98,7 @@
   #aiSend { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
   #aiSend.stop { background: var(--danger); border-color: var(--danger); color: #fff; }
   #aiVoice.on { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
-  #aiLang, #aiLen, #aiTts { max-width: 14em; }
+  #aiLang, #aiLen, #aiTts, #aiEng { max-width: 14em; }
   #aiErr:empty, #aiStatus:empty, #aiHint:empty { display: none; }
   #aiStatus { margin: 8px 0 0; color: var(--accent); font-size: .95rem; min-height: 1.2em; }
   @media (prefers-reduced-motion: reduce) { #aiVoice.on { animation: none; } }
@@ -340,6 +340,10 @@
     <section class="panel">
       <h2>Yapay zeka</h2>
       <div class="aibar">
+        <select id="aiEng" class="fld" aria-label="Yapay zeka">
+          <option value="deepseek" selected>Sansürlü (DeepSeek)</option>
+          <option value="venice">Sansürsüz (Venice)</option>
+        </select>
         <label><input type="checkbox" id="aiThink"> Derin düşün</label>
         <label><input type="checkbox" id="aiWeb"> İnternette ara</label>
         <select id="aiLen" class="fld" aria-label="Cevap uzunluğu">
