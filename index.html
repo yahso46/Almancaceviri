@@ -2034,7 +2034,7 @@
         if (all && all !== shown) {   // yazı değiştiyse sessizlik sayacını yeniden başlat
           shown = all; tuIn.value = all; tuHeard = true; tuTimSil = Date.now();
           clearTimeout(idle); tuClearSilence();
-          tuSilence = setTimeout(tuSilenceDone, 1000);
+          tuSilence = setTimeout(tuSilenceDone, 2000);
         }
       };
       ws.onerror = function () { st.err = "bağlantı hatası"; if (!opened) fail(new Error("bağlantı")); };
@@ -2056,7 +2056,7 @@
       tuIn.value = (tuAcc + " " + got).trim();
       tuHeard = true; tuTimSil = Date.now();
       tuClearSilence();
-      tuSilence = setTimeout(tuSilenceDone, 1000);
+      tuSilence = setTimeout(tuSilenceDone, 2000);
     };
     r.onerror = function (ev) {
       if (r !== tuDict) return;
