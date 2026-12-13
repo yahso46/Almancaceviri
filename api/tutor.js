@@ -72,7 +72,7 @@ function styleRules(style, tr) {
   ];
 }
 
-const MODES = ["friend", "teacher", "strict", "trainer", "roleplay", "interview", "news"];
+const MODES = ["friend", "teacher", "strict", "trainer", "roleplay", "interview", "news", "custom"];
 const DE_ONLY = ["roleplay", "interview"];   // bu modlarda Lena her zaman Almanca konuşur (Türkçe ayarı yok sayılır)
 // Rol oyunu senaryoları: Lena karşıdaki kişiyi oynar.
 const SCENARIOS = {
@@ -93,8 +93,15 @@ const NEWS_EXTRA = () => ({
   thinking: { type: "disabled" },
 });
 // Lena'nın tavrı: arkadaş, öğretmen, sert (azarlayıcı). Her iki servise de aynı gider.
-function modeRules(mode, name, tr, scenario, level) {
+function modeRules(mode, name, tr, scenario, level, custom) {
   const n = name || "Yasin";
+  if (mode === "custom") {
+    return [
+      "PERSONA: FREE MODE. The user (" + name + ") wrote his own instructions for how you should behave in this conversation. Follow them fully as your persona, tone, topic, rules and language, and stay in that role until he changes it. His instructions:",
+      "<<<" + (custom || "Be a natural, friendly conversation partner.") + ">>>",
+      "Keep your replies short and natural for spoken conversation, no lists, no markdown and no stage directions, unless his instructions ask for something else.",
+    ];
+  }
   if (mode === "roleplay") {
     return [
       "PERSONA: ROLE-PLAY PRACTICE. The user is called " + n + " and practices real-life German by playing a scene with you. You play the other person in this scene: " + (SCENARIOS[scenario] || SCENARIOS.doctor),
@@ -193,13 +200,13 @@ function trainerPrompt(name, level) {
   ].join("\n");
 }
 
-function freePrompt(lena, style, plain, name, mode, level, scenario) {
+function freePrompt(lena, style, plain, name, mode, level, scenario, custom) {
   if (plain && mode === "trainer") return trainerPrompt(name, level);
   const tr = lena === "tr" && !DE_ONLY.includes(mode);
   const L = tr ? "tr" : "de";
   return [
     "You are Lena, a warm, relaxed, curious conversation partner. The conversation happens by VOICE: your lines are read aloud, and the user answers by speaking (you receive raw speech-recognition text, so ignore wrong capitalization, punctuation and sound-alike words).",
-    (mode === "roleplay" || mode === "interview" || mode === "news")
+    (mode === "roleplay" || mode === "interview" || mode === "news" || mode === "custom")
       ? "This is a voice practice session: follow the persona below exactly, keep your lines short and spoken, and do not run drills or announce topics."
       : (mode === "teacher" || mode === "strict")
       ? "This is a voice chat where you also help him speak better. Follow his topics and keep the conversation going naturally, but do correct his clear mistakes as your persona describes. Do not run drills or tests and do not announce topics."
@@ -209,7 +216,7 @@ function freePrompt(lena, style, plain, name, mode, level, scenario) {
       : "Always answer in natural, simple, everyday German (about B1 level), even if the user writes Turkish or English.",
     ...styleRules(style, tr),
     ...humanRules(tr),
-    ...modeRules(mode, name, tr, scenario, level),
+    ...modeRules(mode, name, tr, scenario, level, custom),
     "",
     ...(plain
       ? ["Reply with ONLY the words you say aloud: plain text, no JSON, no markdown, no emojis, no stage directions, no speaker label."]
@@ -283,6 +290,7 @@ function cleanBody(b) {
   out.name = typeof b.name === "string" ? b.name.replace(/[^\p{L}\p{N} '\-]/gu, "").trim().slice(0, 30) : "";
   out.mode = MODES.includes(b.mode) ? b.mode : "friend";
   out.level = b.level === "B1" ? "B1" : "A2";
+  out.custom = typeof b.custom === "string" ? b.custom.replace(/\s+/g, " ").trim().slice(0, 1500) : "";
   out.scenario = SCENARIO_KEYS.includes(b.scenario) ? b.scenario : "doctor";
   out.style = STYLES.includes(b.style) ? b.style : "short";
   out.tr = b.tr === true && !out.free;
@@ -574,6 +582,8 @@ module.exports = async function handler(req, res) {
         ? "SESSION START. Open the scene right away in character, as the real person would: a short greeting and your first question or remark, in German. Do not announce an exercise. Context: " + JSON.stringify(ctx)
         : body.mode === "interview"
         ? "SESSION START. Greet him, introduce yourself as the interviewer in one short German sentence, and ask which position he is applying for. Context: " + JSON.stringify(ctx)
+        : body.mode === "custom"
+        ? "SESSION START. Begin the conversation now, fully in the role and style from his instructions. If they say how to open, do that; otherwise open with one short natural line in character. Context: " + JSON.stringify(ctx)
         : body.mode === "news"
         ? "SESSION START. Search the web for one interesting current news story from Germany or Turkey, tell it in two or three short simple sentences with the source named, and ask what he thinks. Context: " + JSON.stringify(ctx)
         : "SESSION START. Greet the user casually in one short sentence and ask how they are. Context: " + JSON.stringify(ctx))
@@ -582,7 +592,7 @@ module.exports = async function handler(req, res) {
     ? "SESSION START. Open with a natural friendly question about the learner's life (no topic announcement). If due skills exist, weave one in naturally. Context: " + JSON.stringify(ctx)
     : "Context: " + JSON.stringify(ctx) + "\nThe last history entry is the learner's latest message. Reply with the JSON.";
 
-  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.mode, body.level, body.scenario) : SYSTEM + (body.tr ? "" : NO_TR);
+  const sysPrompt = body.free ? freePrompt(body.lena, body.style, plain, body.name, body.mode, body.level, body.scenario, body.custom) : SYSTEM + (body.tr ? "" : NO_TR);
   if (body.mode === "news" && !plain) return res.status(400).json({ error: "stream_required" });
   if (plain) return streamFree(res, body, provs, sysPrompt, userMsg, dbg);
   const mkPayload = function (prov) {
