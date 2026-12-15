@@ -56,6 +56,10 @@
   #log li .row.tr.wait { color: var(--muted); font-style: italic; }
   .spk { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
   .spk svg { width: 18px; height: 18px; fill: currentColor; }
+  .spk.trb { font-size: .7rem; font-weight: 700; letter-spacing: .02em; }
+  .spk.trb[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .trx { font-size: .95rem; color: var(--muted); padding: 2px 4px 6px 8px; border-left: 2px solid var(--line); margin: -2px 0 4px; }
+  .trx.wait { font-style: italic; }
   .spk:active { background: var(--accent); color: var(--accent-ink); }
   [hidden] { display: none !important; }
   #listen, #kalip, #tutor, #aimode { display: flex; flex-direction: column; gap: 18px; }
@@ -811,9 +815,31 @@
     try { TTS.speak(u); } catch (e) { dbg("seslendirme başlatılamadı"); endSpeak(id); }
   }
 
-  function row(text, lang, cls, noBtn) {
+  // Sohbet: cümlenin yanındaki çeviri düğmesi. Almanca cümleyi Türkçeye, Türkçe cümleyi Almancaya çevirir; tekrar basınca gizler.
+  var trCache = {};
+  function trToggle(d, text, lang, btn) {
+    var key = lang + "|" + text, nx = d.nextSibling;
+    if (nx && nx.className === "trx") { nx.parentNode.removeChild(nx); btn.setAttribute("aria-pressed", "false"); return; }
+    var box = document.createElement("div"); box.className = "trx";
+    d.parentNode.insertBefore(box, d.nextSibling);
+    btn.setAttribute("aria-pressed", "true");
+    if (trCache[key]) { box.textContent = trCache[key]; return; }
+    box.textContent = "çevriliyor…"; box.className = "trx wait";
+    translate(text, false, lang.indexOf("de") === 0 ? "de-tr" : "tr-de").then(function (r) {
+      trCache[key] = r || "(çeviri boş geldi)"; box.className = "trx"; box.textContent = trCache[key];
+    }).catch(function () { box.className = "trx wait"; box.textContent = "Çeviri alınamadı, tekrar bas."; btn.setAttribute("aria-pressed", "false"); setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 2500); });
+  }
+  function row(text, lang, cls, noBtn, withTr) {
     var d = document.createElement("div"); d.className = "row" + (cls ? " " + cls : "");
     var t = document.createElement("span"); t.className = "t"; t.textContent = text; d.appendChild(t);
+    if (withTr) {
+      var tb = document.createElement("button"); tb.type = "button"; tb.className = "spk trb";
+      var toDe = lang.indexOf("de") !== 0;
+      tb.textContent = toDe ? "DE" : "TR";
+      tb.setAttribute("aria-label", toDe ? "Almancaya çevir" : "Türkçeye çevir"); tb.setAttribute("aria-pressed", "false");
+      tb.addEventListener("click", function () { trToggle(d, text, lang, tb); });
+      d.appendChild(tb);
+    }
     if (!noBtn) {
       var b = document.createElement("button"); b.type = "button"; b.className = "spk";
       b.setAttribute("aria-label", (lang.indexOf("de") === 0 ? "Almanca" : "Türkçe") + " seslendir");
@@ -1419,7 +1445,7 @@
         d.className = "tmsg her";
         (m.say || []).forEach(function (g) {
           var lang = g.lang === "tr" ? "tr-TR" : "de-DE";
-          d.appendChild(row(g.text, lang, (g.lang === "tr" ? "tr" : "de") + (g.speak ? "" : " mute"), false));
+          d.appendChild(row(g.text, lang, (g.lang === "tr" ? "tr" : "de") + (g.speak ? "" : " mute"), false, true));
         });
         if (m.dbg && tuDebugEl.checked) { var dd = document.createElement("div"); dd.className = "dbg"; dd.textContent = tuDbgText(m.dbg); d.appendChild(dd); }
       }
